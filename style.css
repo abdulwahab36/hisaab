@@ -1,4 +1,4 @@
-@font-face { font-family: 'Hisaab Sans'; src: url('font.woff2?v=47') format('woff2'); font-weight: 400 700; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Hisaab Sans'; src: url('font.woff2?v=48') format('woff2'); font-weight: 400 700; font-style: normal; font-display: swap; }
 :root {
   --bg: #f4f5f7;
   --card: #ffffff;
@@ -1235,3 +1235,6 @@ a.btn { color: var(--text); text-decoration: none; } a.btn.primary { color: var(
 .addv .abig { flex: 1 1 60px; min-height: 60px; max-height: 150px; }
 .addv .keypad2 { flex: 1 0 auto; grid-auto-rows: minmax(46px, 1fr); max-height: 380px; }
 .addv .keypad2 .kp { height: auto; }
+
+/* v48 */
+.hspent b { white-space: nowrap; }

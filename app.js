@@ -635,7 +635,7 @@ function render() {
   document.body.classList.toggle('roottab', rootTab);
   document.body.classList.toggle('nohead', rootTab || addNew);
   document.body.classList.toggle('addmode', addNew);
-  const fn = priv() && PRIV_BLOCK.includes(cur.v) ? privPanel : VIEWS[cur.v] || VIEWS.home;
+  const fn = priv() && (PRIV_BLOCK.includes(cur.v) || (cur.v === 'backup' && S.settings.pinHash)) ? privPanel : VIEWS[cur.v] || VIEWS.home;
   $('#view').innerHTML = ((rootTab || addNew) ? `<h1 class="sr-only">${esc(addNew ? (form.type === 'expected' ? 'Add bill' : 'Add entry') : ({ home: 'Home', people: 'People', bills: 'Bills', insights: 'Insights', more: 'More' })[cur.v] || 'Hisaab')}</h1>` : '') + fn(cur.p);
   if (cur.v === 'add') { afterAddRender(); fitAmount(); }
   if (cur.v === 'backup') backupSizes();
@@ -759,7 +759,8 @@ VIEWS.home = () => {
   else if (dueP.length > 1) alerts.push(`<button class="alert" data-act="jump" data-tab="people"><span class="grow"><b>${dueP.length} people</b> past a promised payment date</span>›</button>`);
   const bud = budgetRows(t.slice(0, 7)).rows.filter(r => r.state === 'over' || r.state === 'near').sort((a, b) => b.pct - a.pct);
   if (bud.length) { const r = bud[0]; alerts.push(`<button class="alert" data-act="go" data-v="budgets"><span class="grow"><b>${esc(r.label)} ${r.state === 'over' ? 'over budget' : 'budget ' + Math.round(r.pct * 100) + '% used'}</b> · ${r.state === 'over' ? money(-r.left) + ' over' : money(r.left) + ' left'}${bud.length > 1 ? ` · +${bud.length - 1} more` : ''}</span>›</button>`); }
-  if (missedYesterday()) alerts.unshift(`<div class="alert info nudge"><span class="grow"><b>Nothing recorded yesterday</b></span><button class="btn sm primary" data-act="nudgeAdd">Add</button><button class="btn sm" data-act="nudgeNone">Nothing spent</button></div>`);
+  if (staleSince()) alerts.unshift(`<div class="alert late nudge"><span class="grow"><b>Nothing for ${daysBetween(staleSince(), t)} days</b></span><button class="btn sm primary" data-act="catchUp">Catch up</button></div>`);
+  else if (missedYesterday()) alerts.unshift(`<div class="alert info nudge"><span class="grow"><b>Nothing recorded yesterday</b></span><button class="btn sm primary" data-act="nudgeAdd">Add</button><button class="btn sm" data-act="nudgeNone">Nothing spent</button></div>`);
   { const pw = work(S.settings.pinnedWork); if (pw && !pw.closed && !priv()) { const tl = workTimeline(pw.id); alerts.unshift(`<button class="alert info pinw" data-act="go" data-v="work" data-p="${pw.id}"><span class="grow"><b>${esc(pw.name)}</b> · ${money(tl ? tl.total : 0)}${tl ? ' in ' + tl.days + ' day' + (tl.days > 1 ? 's' : '') : ''}</span>›</button>`); } }
   if (drafts.length) alerts.push(`<button class="alert info" data-act="goEntries" data-filter="draft"><span class="grow"><b>${drafts.length} incomplete</b> receipt${drafts.length > 1 ? 's' : ''} to fill in</span>›</button>`);
   const dv = S.settings.drive;
@@ -780,7 +781,7 @@ VIEWS.home = () => {
   let cmp = '';
   if (per.prev) {
     const pv = ownSpending(per.prev.from, per.prev.to).total, d = r2(sp.total - pv);
-    if (pv && sp.total) cmp = d === 0 ? `Same as ${per.prev.label}` : `${money(Math.abs(d))} ${d > 0 ? 'more' : 'less'} than ${per.prev.label}${per.isCurrent ? ' by this date' : ''}`;
+    if (pv && sp.total && !(per.isCurrent && staleSince())) cmp = d === 0 ? `Same as ${per.prev.label}` : `${money(Math.abs(d))} ${d > 0 ? 'more' : 'less'} than ${per.prev.label}${per.isCurrent ? ' by this date' : ''}`;
   }
   const areas = Object.entries(sp.byBook).filter(([id, v]) => v > 0 && id !== '_none').sort((x, y) => y[1] - x[1]).slice(0, 4);
   const hasAny = live().length > 0;
@@ -1755,7 +1756,7 @@ function openMenu() {
   const here = v => (cur.v === v ? ' on' : '');
   const it = (v, icon, label, meta, act) => `<button class="dr-item${here(v)}" ${act || `data-act="go" data-v="${v}"`}>${svgIcon(icon)}<span class="dr-l">${label}</span>${meta !== '' && meta != null ? `<span class="dr-m">${meta}</span>` : ''}</button>`;
   $('#menuPanel').innerHTML = `<div class="dr-head">
-      <div class="dr-brand"><img src="icon.svg?v=47" alt="" width="36" height="36"><div><b>Hisaab</b><span>Your money and people</span></div></div>
+      <div class="dr-brand"><img src="icon.svg?v=48" alt="" width="36" height="36"><div><b>Hisaab</b><span>Your money and people</span></div></div>
       <button class="dr-acct ${bad || off ? 'warn' : ''}" data-act="go" data-v="backup"><span class="ico av">${svgIcon('cloud')}</span><span class="dr-acct-t">${status}</span>${bad || off ? '<span class="dr-dot"></span>' : ''}</button>
     </div>
     <nav class="dr-nav" aria-label="Menu">
@@ -1778,7 +1779,7 @@ function openMenu() {
       ${it('help', 'help', 'How to use', '')}
       ${it('update', 'swap', 'Check for update', APP_BUILD.replace('hisaab-', ''), 'data-act="checkUpdateNow"')}
     </nav>
-    <p class="dr-foot">Data stays on this phone${DB.ok ? '' : ' (limited storage)'} · v47</p>`;
+    <p class="dr-foot">Data stays on this phone${DB.ok ? '' : ' (limited storage)'} · v48</p>`;
   $('#menu').hidden = false; menuOpen = true; pushHist();
   requestAnimationFrame(() => $('#menu').classList.add('open'));
 }
@@ -2545,11 +2546,12 @@ VIEWS.backup = () => {
 VIEWS.security = () => {
   const on = !!S.settings.pinHash;
   return `<div class="card">
-  ${on ? `<p style="margin-bottom:12px">PIN lock is <b>on</b> (${S.settings.pinLen || 4} digits). The app locks when opened and after ${S.settings.lockAfter} seconds away.</p>
+  ${on ? `<p style="margin-bottom:12px">PIN is <b>on</b> (${S.settings.pinLen || 4} digits). ${S.settings.lockOpen ? `It is asked when you open the app and after ${S.settings.lockAfter} seconds away.` : 'It is asked only when you tap the eye to show balances. They hide again when you close the app or leave it for 2 minutes.'}</p>
     <div class="btn-row"><button class="btn" data-act="setPin">Change PIN</button><button class="btn danger" data-act="removePin">Turn off</button></div>`
   : `<p style="margin-bottom:12px">Lock the app with a 4 or 6 digit PIN. If you forget it, the only way back in is erasing data on this phone and restoring a backup.</p>
     <button class="btn primary block" data-act="setPin">Set PIN</button>`}
   </div>
+  ${on ? `<div class="card"><div class="row"><div class="grow"><b>Ask every time I open the app</b><div class="muted small">${S.settings.lockOpen ? 'On. Nobody can see anything without your PIN.' : 'Off. Anyone holding your unlocked phone can see spending and bills, but not balances.'}</div></div><button class="btn sm ${S.settings.lockOpen ? '' : 'primary'}" data-act="lockOpenT">Turn ${S.settings.lockOpen ? 'off' : 'on'}</button></div></div>` : ''}
   ${on ? `<div class="card"><div class="row"><div class="grow"><b>Fingerprint</b><div class="muted small">${S.settings.bioId ? 'On. Your PIN still works.' : 'Unlock with your fingerprint instead of typing the PIN.'}</div></div>
     ${S.settings.bioId ? '<button class="btn sm" data-act="bioOff">Turn off</button>' : '<button class="btn sm primary" data-act="bioOn">Turn on</button>'}</div></div>` : ''}`;
 };
@@ -2634,7 +2636,7 @@ const HELP = [
     ['I see the Welcome screen and my entries are gone', `<p>Don't enter new balances yet. First, open Hisaab the same way as before (same icon, same browser, same link). If it's still empty, on the Welcome screen tap <b>Restore from backup</b> and choose Google Drive or your backup file.</p>`],
     ['Private view: hide balances from others', `<p>The <b>eye</b> at the top of Home. Hisaab always opens with balances, income, top-ups, loans and projects hidden; only spending shows. Tap the eye and enter your PIN to see everything. It hides again when the app closes or locks.</p><p>If the Home area has a monthly budget (<b>☰ → Budgets</b>), Home shows what is left of it.</p>`],
     ['Small backup without photos', `<p><b>☰ → Backup &amp; restore → Small backup</b> has every entry but no photos, so the file stays small enough to send.</p>`],
-    ['Lock the app with a PIN or fingerprint', `<p><b>☰ → App lock → Set PIN</b>: type 4 digits (or tap "Use 6 digits"), then type it again. It moves on by itself, no OK button. Then you can turn on <b>fingerprint</b>. <b>☰ → Lock now</b> locks it straight away.</p><p>After 5 wrong tries the keypad waits 30 seconds. A forgotten PIN can't be recovered: erase data on the phone and restore your backup.</p>`]
+    ['Lock the app with a PIN or fingerprint', `<p><b>☰ → App lock → Set PIN</b>: type 4 digits (or tap "Use 6 digits"), then type it again. It moves on by itself, no OK button. Then you can turn on <b>fingerprint</b>. The app opens without asking; the PIN or fingerprint is needed only to show balances. To be asked at every opening, turn on <b>Ask every time I open the app</b> there. <b>☰ → Lock now</b> locks it straight away.</p><p>After 5 wrong tries the keypad waits 30 seconds. A forgotten PIN can't be recovered: erase data on the phone and restore your backup.</p>`]
   ]],
   ['Settings', [
     ['Bigger text, dark mode, currency', `<p><b>☰ → Preferences</b>: Appearance (same as phone, light, dark), Text size, Currency symbol, Number style (12,50,000 or 1,250,000).</p>`],
@@ -3372,7 +3374,7 @@ function areaClaimHint(bid) {
 // ---------------- App updates ----------------
 // An installed app on Android resumes from memory instead of reloading, so it can keep showing an old version.
 // On start and whenever it comes back to the screen, compare with the version on the server and offer a one-tap update.
-const APP_BUILD = 'hisaab-v47';
+const APP_BUILD = 'hisaab-v48';
 let updShown = false, updLast = 0;
 async function checkForUpdate() {
   if (!location.protocol.startsWith('http') || updShown || Date.now() - updLast < 60000) return;
@@ -3659,7 +3661,7 @@ function unlockNow() {
   if (pendingRestore) { pendingRestore = false; openDriveRestore(); }
   else if (pendingAutoSync) { pendingAutoSync = false; maybeAutoSync(); }
 }
-function showLock(reveal) {
+function showLock(reveal, noBio) {
   pinBuf = ''; pinMode = null;
   if (!reveal) { if (privShown && sheetOpen) closeSheet(); privShown = false; revealCb = null; }
   $('#lockTitle').textContent = reveal ? 'PIN to show balances' : 'Enter your PIN';
@@ -3667,7 +3669,7 @@ function showLock(reveal) {
   $('#lockAlt').textContent = reveal ? 'Cancel' : 'Forgot PIN?'; $('#lockAlt').dataset.act = reveal ? 'cancelReveal' : 'forgotPin'; $('#lockAlt').style.visibility = '';
   $('#lock').hidden = false;
   drawKeypad(); drawPin(); lockCooldown();
-  if (S.settings.bioId && !document.hidden) setTimeout(bioUnlock, 250);
+  if (S.settings.bioId && !noBio && !document.hidden) setTimeout(bioUnlock, 250);
 }
 function drawKeypad() {
   const left = pinMode ? `<button class="kp-txt" data-act="cancelPinSet">Cancel</button>`
@@ -3748,7 +3750,8 @@ document.addEventListener('visibilitychange', () => {
   if (S && document.hidden && S.settings.drive.connected && S.settings.driveDirty && tokenValid()) { clearTimeout(driveTimer); driveBackup(false); }
   if (!S || !S.settings.pinHash) return;
   if (document.hidden) lastHidden = Date.now();
-  else if (lastHidden && Date.now() - lastHidden > S.settings.lockAfter * 1000) showLock();
+  else if (lastHidden && S.settings.lockOpen && Date.now() - lastHidden > S.settings.lockAfter * 1000) showLock();
+  else if (lastHidden && !S.settings.lockOpen && privShown && !revealCb && Date.now() - lastHidden > 120000) { lastHidden = 0; if (sheetOpen) closeSheet(); privShown = false; render(); }
   else if (!$('#lock').hidden && S.settings.bioId && !pinMode) setTimeout(bioUnlock, 250);
 });
 
@@ -4622,10 +4625,20 @@ function privPanel() {
 function privNote() {
   return `<button class="privnote" data-act="privEye">${svgIcon('eyeoff')}<span class="grow">Balances are hidden</span><b>Show</b></button>`;
 }
+// Fingerprint straight from the eye: no lock page unless it fails
+let bioBusy = false;
+async function bioReveal() {
+  if (bioBusy) return; bioBusy = true;
+  let ok = null;
+  try { ok = await navigator.credentials.get({ publicKey: { challenge: crypto.getRandomValues(new Uint8Array(32)), allowCredentials: [{ type: 'public-key', id: B64.dec(S.settings.bioId) }], userVerification: 'required', timeout: 60000 } }); } catch (e) { ok = null; }
+  bioBusy = false;
+  if (!revealCb) return;
+  if (ok) unlockNow(); else showLock(true, true);
+}
 function withReveal(fn) {
   if (!priv()) { fn(); return; }
   revealCb = fn;
-  if (S.settings.pinHash) showLock(true); else { startSetPin(); lockMsg('It keeps your balances private'); }
+  if (S.settings.pinHash && S.settings.bioId) bioReveal(); else if (S.settings.pinHash) showLock(true); else { startSetPin(); lockMsg('It keeps your balances private'); }
 }
 // Household budget: what the family sees on Home
 function homeBudget(per) {
@@ -4895,6 +4908,8 @@ function salaryAnswer(per, st) {
   if (st.ranOut) return { lbl: salary ? 'Your salary ran out on' : 'Your money ran out on', num: 'Day ' + day(st.ranOut), bad: true, sub: [fmtShort(st.ranOut), topTxt].filter(Boolean).join(' · '), line: `Ran out on day ${day(st.ranOut)}` };
   if (!per.isCurrent) return { lbl: 'It lasted the whole month', num: money(Math.max(0, st.left)), sub: 'left at the end', line: `${money(st.left)} was left` };
   const next = salary ? (per.next > t ? `next salary about ${fmtShort(per.next)}` : 'your next salary is due') : `month ends ${fmtShort(per.to)}`;
+  const old = staleSince();
+  if (old) return { lbl: 'Left, by your entries', num: money(st.left), sub: `No entries since ${fmtShort(old)}, so the real amount is probably lower.`, line: `No entries since ${fmtShort(old)}` };
   if (per.gone < 6 || !st.lasts) return { lbl: 'Left now', num: money(st.left), sub: `Day ${per.gone} · ${next}`, line: `${money(st.left)} left` };
   if (st.lasts >= per.next) return { lbl: 'Left now', num: money(st.left), sub: `At this pace it lasts. ${next[0].toUpperCase() + next.slice(1)}.`, line: `${money(st.left)} left · lasts` };
   return { lbl: 'At this pace, money lasts until', num: fmtShort(st.lasts), bad: true, sub: `${money(st.left)} left · ${next}${st.daysTo && st.free > 0 ? `<br>${money(Math.floor(st.free / st.daysTo))} a day would reach it` : ''}`, line: `${money(st.left)} left · lasts to about ${fmtShort(st.lasts)}` };
@@ -5133,7 +5148,8 @@ async function init() {
   const goParam = new URLSearchParams(location.search).get('go');
   if (goParam && S.settings.onboarded && ['add', 'bills', 'people'].includes(goParam)) { history.replaceState({ h: 0, i: hpos }, '', location.pathname); setTab(goParam); }
   if (shared && S.settings.onboarded) openFromSms(shared);
-  if (S.settings.pinHash && !skip) showLock();
+  if (skip) privShown = true;
+  if (S.settings.pinHash && !skip && S.settings.lockOpen) showLock();
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
   setTimeout(checkForUpdate, 2500);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkForUpdate(); });
@@ -5146,10 +5162,12 @@ init();
 
 // ================= v46: Bills, Home, People, person page, split payments =================
 // Part of an entry paid from outside (top-up). The rest leaves the account.
-function topOf(e) { return e.topup ? e.amount : Math.min(e.amount, Number(e.topPart) || 0); }
+function topOf(e) { return e.topup ? e.amount : e.topPart > 0 ? Math.min(e.amount, Number(e.topPart)) : 0; }
 function accPart(e) { return r2(e.amount - (e.topup ? 0 : topOf(e))); }
 
 // ---- Home: what is left, and how long it lasts
+function lastRecorded() { const t = today(); return [...live().filter(e => e.type !== 'expected' && !e.draft && e.date <= t).map(e => e.date), ...(S.settings.noSpend || []).filter(d => d <= t)].reduce((a, d) => (d > a ? d : a), ''); }
+function staleSince() { const d = lastRecorded(); return d && daysBetween(d, today()) >= 4 ? d : ''; }
 function homeLeft(P, per) {
   if (priv()) return null;
   const now = P.k === 'cycle' ? per.isCurrent : P.k === 'month' && P.auto && P.ym === today().slice(0, 7);
@@ -5158,9 +5176,10 @@ function homeLeft(P, per) {
   if (st.left < 0 || (!st.left && !st.pot && !live().some(e => ['income', 'topup'].includes(e.type)))) return null;
   const sal = pr.k === 'cycle', t = today(), next = sal ? (pr.next > t ? `Next salary about ${fmtShort(pr.next)}` : 'Your next salary is due') : `Month ends ${fmtShort(pr.to)}`;
   const day = d => daysBetween(pr.from, d) + 1;
-  const pace = st.ranOut ? { bad: true, t: `${sal ? 'Salary' : 'Money'} ran out on day ${day(st.ranOut)}` }
+  const old = staleSince();
+  const pace = old ? { bad: true, t: `No entries since ${fmtShort(old)}` } : st.ranOut ? { bad: true, t: `${sal ? 'Salary' : 'Money'} ran out on day ${day(st.ranOut)}` }
     : pr.gone < 6 || !st.lasts ? null : st.lasts >= pr.next ? { t: 'At this pace it lasts' } : { bad: true, t: `Lasts to about ${fmtShort(st.lasts)}` };
-  return `<button class="hleft" data-act="openInsights"><span class="lbl">${sal && !st.topAll ? 'Left from this salary' : 'Left now'}</span><span class="big">${money(st.left)}</span>${pace ? `<span class="pace ${pace.bad ? 'bad' : ''}">${pace.t}</span>` : ''}<span class="sub">${next}</span></button>`;
+  return `<button class="hleft" data-act="openInsights"><span class="lbl">${old ? 'Left, by your entries' : sal && !st.topAll ? 'Left from this salary' : 'Left now'}</span><span class="big">${money(st.left)}</span>${pace ? `<span class="pace ${pace.bad ? 'bad' : ''}">${pace.t}</span>` : ''}<span class="sub">${next}</span></button>`;
 }
 function homeSpent(P, per, sp, topUsed, cmp) {
   if (!sp.total) return '';
@@ -5286,4 +5305,25 @@ Object.assign(ACT, {
   homeBud: () => { const b = homeArea(); if (b) openBudgetSheet('book', b.id); },
   quitAdd: () => { closeSheet(); setTab('add'); },
   quitYes: () => { closeSheet(); try { window.close(); } catch (e) { /* not allowed on every phone */ } setTimeout(() => { if (!document.hidden) toast('Press Back once more to close'); }, 350); }
+});
+
+// ================= v48: catch up after missed days =================
+function catchSheet() {
+  const ab = accountBalances(), l = ownAccounts();
+  openSheet(`${sheetHead('Catch up')}<p class="muted" style="margin:-4px 0 14px">Type how much you have now. The difference is saved as spending you did not record. Log any bills or big items first.</p>
+    ${l.map(a => `<div class="field"><label for="cu_${a.id}">${esc(a.name)} <span class="muted">(Hisaab says ${money(ab[a.id] || 0)})</span></label><input id="cu_${a.id}" class="cuin" data-id="${a.id}" inputmode="decimal" placeholder="Leave empty if not sure"></div>`).join('')}
+    <button class="btn primary block" data-act="catchSave">Save</button>`);
+}
+Object.assign(ACT, {
+  lockOpenT: () => withReveal(async () => { S.settings.lockOpen = !S.settings.lockOpen; await save(); toast(S.settings.lockOpen ? 'PIN is asked at every opening' : 'Opens without asking. Balances stay hidden.'); render(); }),
+  catchUp: () => withReveal(() => catchSheet()),
+  catchSave: async () => {
+    const rows = [...document.querySelectorAll('#sheet .cuin')].filter(i => i.value.trim()).map(i => ({ id: i.dataset.id, v: evalAmount(i.value) }));
+    if (!rows.length) return toast('Type at least one amount');
+    if (rows.some(r => isNaN(r.v))) return toast('Check the amounts');
+    const snap = JSON.stringify(S), ab = accountBalances(); let n = 0;
+    for (const r of rows) { const d = r2(r.v - (ab[r.id] || 0)); if (!d) continue; n = r2(n + d); S.entries.push({ id: uid(), type: 'adjustment', amount: d, date: today(), accountId: r.id, note: d < 0 ? 'Unrecorded spending (balance check)' : 'Unrecorded income (balance check)', createdAt: new Date().toISOString(), history: [] }); }
+    S.settings.noSpend = [...new Set([...(S.settings.noSpend || []), addDays(today(), -1)])].sort().slice(-400);
+    await save(); closeSheet(); toast(n < 0 ? money(-n) + ' saved as not recorded' : 'Balances corrected', snap); render();
+  }
 });
