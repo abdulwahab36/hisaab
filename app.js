@@ -889,7 +889,7 @@ function peopleList() {
 VIEWS.person = (pid) => {
   const p = person(pid);
   if (!p) return '<div class="empty">Person not found.</div>';
-  if (priv()) return personHead(p, false);
+  if (priv()) return personHead(p, false) + privNote();
   const bal = personBalances()[pid] || 0, lines = personLines(pid), am = allocMap();
   const openRec = live().filter(e => e.type === 'recoverable' && e.personId === pid && recInfo(e, am).remaining > 0);
   const monthName = ym => new Date(+ym.slice(0, 4), +ym.slice(5, 7) - 1, 1).toLocaleString('en-GB', { month: 'long', year: 'numeric' });
@@ -1748,7 +1748,7 @@ function openMenu() {
   const here = v => (cur.v === v ? ' on' : '');
   const it = (v, icon, label, meta, act) => `<button class="dr-item${here(v)}" ${act || `data-act="go" data-v="${v}"`}>${svgIcon(icon)}<span class="dr-l">${label}</span>${meta !== '' && meta != null ? `<span class="dr-m">${meta}</span>` : ''}</button>`;
   $('#menuPanel').innerHTML = `<div class="dr-head">
-      <div class="dr-brand"><img src="icon.svg?v=44" alt="" width="36" height="36"><div><b>Hisaab</b><span>Your money and people</span></div></div>
+      <div class="dr-brand"><img src="icon.svg?v=45" alt="" width="36" height="36"><div><b>Hisaab</b><span>Your money and people</span></div></div>
       <button class="dr-acct ${bad || off ? 'warn' : ''}" data-act="go" data-v="backup"><span class="ico av">${svgIcon('cloud')}</span><span class="dr-acct-t">${status}</span>${bad || off ? '<span class="dr-dot"></span>' : ''}</button>
     </div>
     <nav class="dr-nav" aria-label="Menu">
@@ -1771,7 +1771,7 @@ function openMenu() {
       ${it('help', 'help', 'How to use', '')}
       ${it('update', 'swap', 'Check for update', APP_BUILD.replace('hisaab-', ''), 'data-act="checkUpdateNow"')}
     </nav>
-    <p class="dr-foot">Data stays on this phone${DB.ok ? '' : ' (limited storage)'} · v44</p>`;
+    <p class="dr-foot">Data stays on this phone${DB.ok ? '' : ' (limited storage)'} · v45</p>`;
   $('#menu').hidden = false; menuOpen = true; pushHist();
   requestAnimationFrame(() => $('#menu').classList.add('open'));
 }
@@ -3392,7 +3392,7 @@ function areaClaimHint(bid) {
 // ---------------- App updates ----------------
 // An installed app on Android resumes from memory instead of reloading, so it can keep showing an old version.
 // On start and whenever it comes back to the screen, compare with the version on the server and offer a one-tap update.
-const APP_BUILD = 'hisaab-v44';
+const APP_BUILD = 'hisaab-v45';
 let updShown = false, updLast = 0;
 async function checkForUpdate() {
   if (!location.protocol.startsWith('http') || updShown || Date.now() - updLast < 60000) return;
@@ -3580,6 +3580,7 @@ function applyRestoredState(st, fromDrive) {
   const curDrive = { ...S.settings.drive };
   S = normalizeState(st);
   Object.assign(S.settings, keep);
+  fixBillAmounts();
   const d = S.settings.drive;
   d.connected = fromDrive ? true : curDrive.connected;
   d.email = curDrive.email || d.email;
@@ -4627,8 +4628,21 @@ const PRIV_BLOCK = ['accounts', 'account', 'pending', 'trash', 'datacheck', 'wor
 const priv = () => !privShown && !!S && S.settings.onboarded && !S.settings.sample;
 const hid = e => priv() && !(e.draft || e.type === 'expense' || (e.type === 'adjustment' && e.amount < 0) || (e.type === 'expected' && e.direction === 'out'));
 const pm = v => (priv() ? '…' : money(v));
+// Bills saved by older versions were all marked as estimates. One that is the same every time gets its amount back.
+function fixBillAmounts() {
+  if (S.settings.billFix45) return;
+  for (const e of S.entries) if (e.type === 'expected' && e.direction === 'out' && e.estimated && !e.closed && !billUnitsOk(e)) {
+    const last = billCycles(billSid(e)).filter(c => c.paid > 0).at(-1);
+    if (last && Math.abs(last.paid - e.amount) < 10) { e.amount = last.paid; e.estimated = false; }
+  }
+  S.settings.billFix45 = true;
+}
 function privPanel() {
   return `<div class="privbox">${svgIcon('eyeoff')}<h3>Hidden in private view</h3><p class="muted">${S.settings.pinHash ? 'Enter your PIN to see this.' : 'Set a PIN to see this. Others will need it too.'}</p><button class="btn primary" data-act="privEye">${S.settings.pinHash ? 'Show' : 'Set a PIN'}</button></div>`;
+}
+// Says plainly that amounts are hidden, not deleted
+function privNote() {
+  return `<div class="privnote">${svgIcon('eyeoff')}<span class="grow"><b>Balances are hidden</b><br>Nothing is deleted.</span><button class="btn sm primary" data-act="privEye">Show</button></div>`;
 }
 function withReveal(fn) {
   if (!priv()) { fn(); return; }
@@ -4659,7 +4673,7 @@ function personHead(p, share) {
 function privPeople() {
   const q = ui.peopleQ.trim().toLowerCase();
   const l = S.people.filter(p => !q || p.name.toLowerCase().includes(q)).sort((a, b) => a.name.localeCompare(b.name));
-  return `<div class="row" style="margin-bottom:10px"><input class="inp grow" placeholder="Search people" value="${esc(ui.peopleQ)}" data-ui="peopleQ"><button class="btn primary" data-act="editPerson">+ Person</button></div>
+  return `${privNote()}<div class="row" style="margin-bottom:10px"><input class="inp grow" placeholder="Search people" value="${esc(ui.peopleQ)}" data-ui="peopleQ"><button class="btn primary" data-act="editPerson">+ Person</button></div>
   <div class="list">${l.map(p => `<button class="list-item" data-act="go" data-v="person" data-p="${p.id}">${personAvatar(p)}<div class="li-main"><div class="li-title">${esc(p.name)}</div><div class="li-sub">${esc(p.role || (PERSON_KINDS[p.kind] || '').replace(/ \(.*/, ''))}</div></div><span class="chev" aria-hidden="true">›</span></button>`).join('') || `<div class="empty">${q ? 'No match.' : 'No people yet. Tap + Person.'}</div>`}</div>`;
 }
 function personTotals(p, lines) {
@@ -4928,7 +4942,7 @@ VIEWS.insights = () => {
     ${open ? `<div class="iv-list" style="margin-top:8px">${cats.map(([id, v]) => `<button class="iv-row" data-act="insCat" data-c="${esc(id)}"><i class="iv-sw" style="background:${id.startsWith('_') ? 'var(--muted)' : cat(id)?.color || 'var(--muted)'}"></i><span class="grow"><span class="iv-rn">${esc(id === '_none' ? 'No category' : id === '_unrec' ? 'Not recorded' : catName(id))}</span></span><span class="iv-rv"><b>${money(v)}</b><span>${Math.round(v / sp.total * 100)}%</span></span></button>`).join('')}</div><button class="link mt" data-act="shareMonth">Share this summary on WhatsApp</button>` : ''}` : '';
   if (P) {
     const h = homeBudget(per);
-    return `${nav}<div class="big1"><div class="lbl">${h ? esc(h.b.name) + ' budget' : 'Spent'}</div><div class="num">${money(h ? Math.abs(h.left) : sp.total)}</div><div class="sub">${h ? `${h.left >= 0 ? 'left' : 'over'} · ${money(h.spent)} spent of ${money(h.lim)}` : esc(per.label)}</div></div>${catBox}`;
+    return `${nav}${privNote()}<div class="big1"><div class="lbl">${h ? esc(h.b.name) + ' budget' : 'Spent'}</div><div class="num">${money(h ? Math.abs(h.left) : sp.total)}</div><div class="sub">${h ? `${h.left >= 0 ? 'left' : 'over'} · ${money(h.spent)} spent of ${money(h.lim)}` : esc(per.label)}</div></div>${catBox}`;
   }
   const st = cycleStats(per), a = salaryAnswer(per, st), rest = r2(sp.total - st.fixed);
   if (!sp.total && !st.left && !st.given) return `${nav}<div class="iv-empty"><b>Nothing recorded yet</b><p>Add a few entries and this page shows how long your money lasts.</p><button class="btn primary" data-act="jump" data-tab="add">+ Add an entry</button></div>`;
@@ -5119,6 +5133,7 @@ Object.assign(ACT, {
 // ---------------- Init ----------------
 async function init() {
   await load();
+  if (!S.settings.billFix45) { fixBillAmounts(); await saveRaw(); }
   const ar = readAuthReturn();
   loadToken();
   resetForm();

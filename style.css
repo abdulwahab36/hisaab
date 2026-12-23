@@ -1179,3 +1179,7 @@ a.btn { color: var(--text); text-decoration: none; } a.btn.primary { color: var(
 .lirow input.t { flex: 1; min-width: 0; border: 0; background: transparent; font: inherit; color: var(--text); padding: 12px 0; }
 .lirow.off input.t { color: var(--muted); }
 .libar { display: grid; gap: 8px; margin-top: 16px; }
+
+/* v45 */
+.privnote { display: flex; align-items: center; gap: 12px; padding: 12px 14px; margin: 0 0 14px; border-radius: 14px; background: var(--accent-soft); font-size: 14px; line-height: 1.4; }
+.privnote svg { width: 24px; height: 24px; flex: none; fill: none; stroke: var(--accent); stroke-width: 2; }
