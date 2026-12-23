@@ -434,6 +434,16 @@ function entryFlow(e) {
     default: return 'neutral';
   }
 }
+// One short line for lists: where it belongs or who it is with. The rest is inside the entry.
+function entryShort(e) {
+  const p = person(e.personId), bk = book(e.bookId), so = person(e.spentOn);
+  if (e.draft) return 'Incomplete';
+  if (e.type === 'expense') return [bk && bk.name, so && 'for ' + so.name, topOf(e) && !priv() ? 'top-up' : ''].filter(Boolean).join(' · ') || catName(e.categoryId || '') || 'Expense';
+  if (e.type === 'recoverable') return p ? 'From ' + p.name : 'To get back';
+  if (e.type === 'expected') return e.direction === 'out' ? 'Bill' : 'Expected';
+  const tl = typeLabel(e.type);
+  return [entryTitle(e).startsWith(tl) ? '' : tl, p && !entryTitle(e).includes(p.name) ? p.name : ''].filter(Boolean).join(' · ');
+}
 function entrySub(e) {
   const parts = [typeLabel(e.type)];
   if (e.draft) parts[0] = 'Incomplete';
@@ -519,7 +529,7 @@ function entryItem(e, opts = {}) {
   return `<button class="list-item" data-act="openEntry" data-id="${e.id}">
     ${entryIcon(e)}
     <div class="li-main"><div class="li-title">${esc(entryTitle(e))}${e.receipt ? ' <span class="muted small">📎</span>' : ''}</div>
-    <div class="li-sub">${opts.noDate ? '' : fmtShort(e.date) + ' · '}${esc(entrySub(e))}</div></div>
+    <div class="li-sub">${esc([opts.noDate ? '' : fmtShort(e.date), opts.short ? entryShort(e) : entrySub(e)].filter(Boolean).join(' · '))}</div></div>
     <div class="li-amt ${fl === 'in' ? 'in' : fl === 'out' ? 'out' : 'muted'}">${e.estimated ? '' : sign + money(Math.abs(amt)).replace('-', '')}${extra}</div>
   </button>`;
 }
@@ -615,6 +625,7 @@ function applyPrefs() {
 }
 function render() {
   if (privShown) markShown(true);
+  if (ui.onePerson && cur.v !== 'add' && !(cur.v === 'person' && cur.p === ui.onePerson)) ui.onePerson = null;
   applyPrefs();
   const onb = !S.settings.onboarded;
   document.body.classList.toggle('onboarding', onb);
@@ -839,7 +850,7 @@ ${!priv() && ['month', 'cycle'].includes(P.k) && per.isCurrent !== false && ownA
   </div>
   ${!ag.length && !pins.length ? '<p class="muted small" style="margin:8px 2px 0">Things you enter often appear here for one-tap entry. To keep one here always, open it and tap <b>Pin</b>.</p>' : ''}`; })()}
   <div class="sec-title">Recent <button data-act="goEntries" data-filter="">See all ›</button></div>
-  <div class="list">${recent.slice(0, 6).map(e => entryItem(e)).join('')}</div>` : ''}`;
+  <div class="list">${recent.slice(0, 6).map(e => entryItem(e, { short: true })).join('')}</div>` : ''}`;
 };
 
 function sampleBanner() {
@@ -875,7 +886,7 @@ function sortDesc(a, b) {
 
 VIEWS.people = () => peopleList();
 function peopleList() {
-  if (priv()) return privPeople();
+  if (priv() || !ui.peopleShow) return privPeople();
   const pb = personBalances(), LAST = {};
   live().forEach(e => { for (const id of [e.personId, e.spentOn, e.viaPersonId]) if (id && (!LAST[id] || e.date > LAST[id])) LAST[id] = e.date; });
   const q = ui.peopleQ.trim().toLowerCase();
@@ -901,7 +912,8 @@ function peopleList() {
 VIEWS.person = (pid) => {
   const p = person(pid);
   if (!p) return '<div class="empty">Person not found.</div>';
-  if (priv()) return personHead(p, false) + privNote();
+  if (priv() && ui.onePerson !== pid) return personHead(p, false) + privNote();
+  if (priv()) { privShown = true; try { return VIEWS.person(pid); } finally { privShown = false; } }
   const bal = personBalances()[pid] || 0, lines = personLines(pid), am = allocMap();
   const openRec = live().filter(e => e.type === 'recoverable' && e.personId === pid && recInfo(e, am).remaining > 0);
   const monthName = ym => new Date(+ym.slice(0, 4), +ym.slice(5, 7) - 1, 1).toLocaleString('en-GB', { month: 'long', year: 'numeric' });
@@ -1756,7 +1768,7 @@ function openMenu() {
   const here = v => (cur.v === v ? ' on' : '');
   const it = (v, icon, label, meta, act) => `<button class="dr-item${here(v)}" ${act || `data-act="go" data-v="${v}"`}>${svgIcon(icon)}<span class="dr-l">${label}</span>${meta !== '' && meta != null ? `<span class="dr-m">${meta}</span>` : ''}</button>`;
   $('#menuPanel').innerHTML = `<div class="dr-head">
-      <div class="dr-brand"><img src="icon.svg?v=50" alt="" width="36" height="36"><div><b>Hisaab</b><span>Your money and people</span></div></div>
+      <div class="dr-brand"><img src="icon.svg?v=51" alt="" width="36" height="36"><div><b>Hisaab</b><span>Your money and people</span></div></div>
       <button class="dr-acct ${bad || off ? 'warn' : ''}" data-act="go" data-v="backup"><span class="ico av">${svgIcon('cloud')}</span><span class="dr-acct-t">${status}</span>${bad || off ? '<span class="dr-dot"></span>' : ''}</button>
     </div>
     <nav class="dr-nav" aria-label="Menu">
@@ -1779,7 +1791,7 @@ function openMenu() {
       ${it('help', 'help', 'How to use', '')}
       ${it('update', 'swap', 'Check for update', APP_BUILD.replace('hisaab-', ''), 'data-act="checkUpdateNow"')}
     </nav>
-    <p class="dr-foot">Data stays on this phone${DB.ok ? '' : ' (limited storage)'} · v50</p>`;
+    <p class="dr-foot">Data stays on this phone${DB.ok ? '' : ' (limited storage)'} · v51</p>`;
   $('#menu').hidden = false; menuOpen = true; pushHist();
   requestAnimationFrame(() => $('#menu').classList.add('open'));
 }
@@ -2109,14 +2121,14 @@ VIEWS.entries = () => {
     : `<div class="ef-month"><span></span><b>${F.from ? esc(F.rangeLabel || fmtShort(F.from) + ' – ' + fmtShort(F.to)) : 'All dates'}</b><button class="link" data-act="efThisMonth">This month</button></div>`;
   return `<div class="ef-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input class="inp" type="search" placeholder="Search note, person, amount…" value="${esc(F.q)}" data-ef="q" aria-label="Search entries"></div>
   ${period}
-  <div class="ef-chips">${F.drafts ? '' : `<button class="ef-chip filter ${nMore ? 'has' : ''}" data-act="efSheet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg>Filter${nMore ? ' · ' + nMore : ''}</button>`}${active.join('')}${F.month && !F.drafts ? `<button class="ef-chip" data-act="efAllTime">All dates</button>` : ''}</div>
-  <div class="ef-sum"><span>${list.length} entr${list.length === 1 ? 'y' : 'ies'}</span>${list.length ? '<button class="link" data-act="exportEntries">Export</button>' : ''}${outT ? `<span>Out <b class="out">${money(outT)}</b></span>` : ''}${inT ? `<span>In <b class="in">${money(inT)}</b></span>` : ''}${active.length ? `<button class="link" data-act="clearEF">Clear all</button>` : ''}${list.length ? `<button class="link" data-act="selMode">${selOn ? 'Done' : 'Select'}</button>` : ''}<button class="link" data-act="entView">${ui.entView === 'cal' ? 'List' : 'Calendar'}</button></div>
+  <div class="ef-chips">${F.drafts ? '' : `<button class="ef-chip filter ${nMore ? 'has' : ''}" data-act="efSheet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg>Filter${nMore ? ' · ' + nMore : ''}</button>`}${active.join('')}${active.length ? '<button class="ef-chip" data-act="clearEF">Clear all</button>' : ''}${F.month && !F.drafts ? `<button class="ef-chip" data-act="efAllTime">All dates</button>` : ''}</div>
+  <div class="ef-sum"><span class="grow">${list.length} entr${list.length === 1 ? 'y' : 'ies'}${outT ? ` · <b class="out">${money(outT)}&nbsp;out</b>` : ''}${inT ? ` · <b class="in">${money(inT)}&nbsp;in</b>` : ''}</span>${list.length ? `<button class="link" data-act="selMode">${selOn ? 'Done' : 'Select'}</button>` : ''}<button class="icon-btn" data-act="entMore" aria-label="More">⋯</button></div>
   ${vb ? vehicleHtml({ entries: list, total: r2(list.filter(e => e.type === 'expense' || e.type === 'recoverable').reduce((a, e) => a + e.amount, 0)) }) : ''}
   ${selOn ? `<div class="selbar"><button class="link" data-act="selAll">${sel.size === list.length ? 'None' : 'All ' + list.length}</button><b>${sel.size} selected</b><button class="btn primary sm" data-act="bulkSheet" ${sel.size ? '' : 'disabled'}>Change…</button></div>` : ''}
   ${ui.entView === 'cal' ? `<div class="card calcard">${entriesCalendar(F.month || (F.from ? F.from.slice(0, 7) : today().slice(0, 7)))}</div>` : `<div class="card flush">${list.length ? (() => {
-    let lastD = ''; const dayTot = {}; list.forEach(e => { if (e.type === 'expense' && !isOfficeAcc(e.accountId)) dayTot[e.date] = r2((dayTot[e.date] || 0) + e.amount); });
-    return list.map(e => { const hd = e.date !== lastD ? `<div class="dayh"><span>${new Date(e.date + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })}</span>${dayTot[e.date] ? `<b>${money(dayTot[e.date])}</b>` : ''}</div>` : ''; lastD = e.date;
-      return hd + (selOn ? entryItem(e).replace('class="list-item" data-act="openEntry"', `class="list-item selrow ${sel.has(e.id) ? 'on' : ''}" data-act="selToggle" aria-pressed="${sel.has(e.id)}"`) : entryItem(e)); }).join(''); })() : `<div class="empty">No entries match.${active.length || F.q ? ' <button class="link" data-act="clearEF">Clear filters</button>' : ''}</div>`}</div>`}`;
+    let lastD = ''; const dayTot = {}, dayN = {}; list.forEach(e => { dayN[e.date] = (dayN[e.date] || 0) + 1; if (e.type === 'expense' && !isOfficeAcc(e.accountId)) dayTot[e.date] = r2((dayTot[e.date] || 0) + e.amount); });
+    return list.map(e => { const hd = e.date !== lastD ? `<div class="dayh"><span>${new Date(e.date + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })}</span>${dayTot[e.date] && dayN[e.date] > 1 ? `<b>${money(dayTot[e.date])}</b>` : ''}</div>` : ''; lastD = e.date;
+      return hd + (selOn ? entryItem(e, { noDate: true, short: true }).replace('class="list-item" data-act="openEntry"', `class="list-item selrow ${sel.has(e.id) ? 'on' : ''}" data-act="selToggle" aria-pressed="${sel.has(e.id)}"`) : entryItem(e, { noDate: true, short: true })); }).join(''); })() : `<div class="empty">No entries match.${active.length || F.q ? ' <button class="link" data-act="clearEF">Clear filters</button>' : ''}</div>`}</div>`}`;
 };
 function efSheetHtml() {
   const F = ui.entryFilter, types = priv() ? ['expense', 'expected'] : [...TYPE_ORDER, 'recovery', 'adjustment'];
@@ -2283,7 +2295,7 @@ VIEWS.bill = (sid) => {
       ${openC.est ? `<p class="iv-pace">${lastP ? `Last time ${money(lastP.paid)}. ` : ''}Type the real amount when you pay.</p>` : ''}
       <div class="btn-row">${openC.est ? `<button class="btn" data-act="setBillAmt" data-id="${openC.b.id}">Enter bill amount</button>` : `<button class="btn" data-act="setBillAmt" data-id="${openC.b.id}">Change amount</button>`}<button class="btn primary" data-act="payExpected" data-id="${openC.b.id}">Pay</button></div>
     </section>`;
-  } else now = `<div class="iv-pill iv-none">All paid ✓${x.repeat ? '' : ' · this bill does not repeat'}</div>`;
+  } else now = `<div class="iv-pill iv-none">${x.repeat ? 'Stopped. No more reminders.' : 'All paid ✓ · this bill does not repeat'}</div>`;
   const tiles = last12.length ? `<div class="iv-tiles">
       <div class="iv-tile"><span class="iv-tl">Average</span><b>${money(Math.round(avg))}</b><span class="iv-tm"><span>last ${last12.length} bill${last12.length > 1 ? 's' : ''}</span></span></div>
       <div class="iv-tile"><span class="iv-tl">Last bill</span><b>${money(lastP.paid)}</b><span class="iv-tm"><span>${monthLabel(lastP.ym).split(' ')[0]}</span>${ch === null ? '' : `<span class="${ch > 0 ? 'up' : ch < 0 ? 'down' : ''}">${ch > 0 ? '▲' : ch < 0 ? '▼' : '='}${Math.abs(ch)}%</span>`}</span></div>
@@ -2306,7 +2318,8 @@ VIEWS.bill = (sid) => {
     ${now}${tiles}${chart}
     <div class="iv-h" style="margin-top:6px">History</div>
     <div class="card flush">${hist}</div>
-    <div class="btn-row mt"><button class="btn" data-act="editEntry" data-id="${x.id}">Edit bill</button>${openC ? `<a class="btn" href="${billCalUrl(openC.b)}" target="_blank" rel="noopener">Remind me in Calendar</a>` : ''}</div>
+    <div class="btn-row mt"><button class="btn" data-act="editEntry" data-id="${x.id}">Edit bill</button>${openC ? `<a class="btn" href="${billCalUrl(openC.b)}" target="_blank" rel="noopener">Remind me</a>` : ''}</div>
+    <div class="linkrow minor mt"><button class="link danger" data-act="billStop" data-sid="${esc(sid)}">${openC ? 'Stop this bill' : 'Delete this bill'}</button></div>
     ${!unitsRows.length && billUnitsOk(x) ? '<p class="iv-foot">Tip: type the units from the bill when you pay. You will see units and cost per unit here.</p>' : ''}
   </div>`;
 };
@@ -2606,6 +2619,7 @@ const HELP = [
     ['Add a monthly bill', `<p><b>Bills → + Add</b> opens the same keypad screen as spending. At the top choose <b>Bill to pay</b> or <b>Coming in</b>. Type the amount and the name (e.g. LESCO electricity), then set the due date, <b>Repeats</b> (every month…) and the account. Tap a category tile and ✓.</p><p>Turn on <b>Remind me</b> to add the due date to your phone calendar.</p>`],
     ['Regular payments (rent, fees, salary to staff)', `<p>For a payment that is not a bill but comes every month, open <b>⋯ → Regular payment</b> while adding it. Insights → <b>Bills &amp; regular</b> then counts it with your bills, so you see your fixed monthly costs.</p>`],
     ['Track a vehicle (fuel, km per litre)', `<p>Make a project for the vehicle (e.g. "Govt vehicle") and tick <b>This is a vehicle</b>. When you add fuel with that project, type the <b>litres</b> and the <b>odometer</b> reading. The project page then shows km per litre, cost per km, km driven and a fuel log. Repairs on the same project count in the cost per km.</p>`],
+    ['Stop or delete a bill', `<p>Open <b>Bills</b>, tap the bill, then <b>Stop</b>. No more reminders come. Payments you already recorded stay.</p>`],
     ['I already paid a bill', `<p>Open <b>Bills</b>, tap the bill, then <b>Already paid</b>. If the payment is in Hisaab, pick it from the list and it is not counted twice. If not, type the amount and the day. No bill this month? Tap <b>No bill this time</b>.</p>`],
     ['My bill amount changes every month', `<p>Leave the amount empty when you add the bill. Hisaab reminds you of the date and never guesses the amount. Type the real amount when you pay. Tap a bill to see every past month.</p>`],
     ['Reference no. and transaction ID', `<p>Add the <b>Reference / consumer no.</b> from the printed bill once (edit the bill). When you pay, tap <b>Copy</b> and paste it in your bank app.</p><p>After paying, add the bank's <b>Transaction ID</b> and, for electricity, gas or water, the <b>units</b>. Search in All entries finds both.</p>`],
@@ -2961,6 +2975,7 @@ function openPersonEditor(id, fromField) {
       <div class="type-hint" id="pKindHint" style="margin-top:8px">${KIND_HINT[kind0]}</div></div>
     <div class="field" id="pRoleF" ${kind0 === 'staff' || p?.role ? '' : 'hidden'}><label for="pRole">Role</label><input id="pRole" value="${esc(p?.role || '')}" maxlength="40" placeholder="Driver, helper, shopkeeper"></div>
     <div class="field"><label for="pPhone">Phone</label><div class="pphone"><input id="pPhone" type="tel" value="${esc(p?.phone || '')}" placeholder="03xx xxxxxxx">${p && canPick ? `<button type="button" class="icon-btn pic" data-act="pickContact" aria-label="Pick from contacts">${svgIcon('users')}</button>` : ''}</div></div>
+    ${p && !priv() ? `<label class="inline-check"><input type="checkbox" class="check" id="pOpen" ${p.open ? 'checked' : ''}> <span>Open without PIN<small class="muted" style="display:block">Anyone with your phone can see this account</small></span></label>` : ''}
     <details class="pmore" ${more ? 'open' : ''}><summary>More: note${p && !priv() ? ', promised date' : ''}</summary>
       <div class="field"><label for="pNote">Note</label><input id="pNote" value="${esc(p?.note || '')}" maxlength="120" placeholder="Anything to remember about them"></div>
       ${p && !priv() ? `<div class="field"><label for="pDue">Payment promised by (clear to remove)</label><input id="pDue" type="date" value="${esc(p.dueDate || '')}"></div>` : ''}</details>
@@ -2982,6 +2997,7 @@ async function savePerson(id) {
     if (pPhoto.data) { data.photo = 'img_' + uid(); await DB.put('img', data.photo, pPhoto.data); imgCache[data.photo] = pPhoto.data; }
     if (oldPhoto) { await DB.del('img', oldPhoto); delete imgCache[oldPhoto]; }
   }
+  if ($('#pOpen')) data.open = $('#pOpen').checked;
   if ($('#pDue')) data.dueDate = $('#pDue').value || '';
   let pid = id;
   if (id) Object.assign(person(id), data);
@@ -3377,7 +3393,7 @@ function areaClaimHint(bid) {
 // ---------------- App updates ----------------
 // An installed app on Android resumes from memory instead of reloading, so it can keep showing an old version.
 // On start and whenever it comes back to the screen, compare with the version on the server and offer a one-tap update.
-const APP_BUILD = 'hisaab-v50';
+const APP_BUILD = 'hisaab-v51';
 let updShown = false, updLast = 0;
 async function checkForUpdate() {
   if (!location.protocol.startsWith('http') || updShown || Date.now() - updLast < 60000) return;
@@ -3659,7 +3675,7 @@ async function bioUnlock() {
 function lockMsg(t, bad) { const m = $('#lockMsg'); m.textContent = t || ''; m.classList.toggle('bad', !!bad); }
 function unlockNow() {
   $('#lock').hidden = true; pinBuf = ''; lastHidden = 0; setLockFails({ n: 0, until: 0 });
-  if (revealCb) { const f = revealCb; revealCb = null; privShown = true; render(); f(); return; }
+  if (revealCb) { const f = revealCb; revealCb = null; if (revealOne) revealOne = false; else privShown = true; render(); f(); return; }
   render();
   if (pendingRestore) { pendingRestore = false; openDriveRestore(); }
   else if (pendingAutoSync) { pendingAutoSync = false; maybeAutoSync(); }
@@ -3667,7 +3683,7 @@ function unlockNow() {
 function showLock(reveal, noBio) {
   pinBuf = ''; pinMode = null;
   if (!reveal) { if (privShown && sheetOpen) closeSheet(); privShown = false; revealCb = null; markShown(false); }
-  $('#lockTitle').textContent = reveal ? 'PIN to show balances' : 'Enter your PIN';
+  $('#lockTitle').textContent = reveal ? (revealOne ? 'PIN to open this account' : 'PIN to show balances') : 'Enter your PIN';
   lockMsg('');
   $('#lockAlt').textContent = reveal ? 'Cancel' : 'Forgot PIN?'; $('#lockAlt').dataset.act = reveal ? 'cancelReveal' : 'forgotPin'; $('#lockAlt').style.visibility = '';
   $('#lock').hidden = false;
@@ -3742,7 +3758,7 @@ async function pinSetStep() {
   await save();
   pinMode = null; pinBuf = '';
   $('#lock').hidden = true; setLockFails({ n: 0, until: 0 });
-  if (revealCb) { revealCb = null; privShown = true; }
+  if (revealCb) { const f = revealCb; revealCb = null; if (revealOne) { revealOne = false; f(); } else privShown = true; }
   render();
   if (!S.settings.bioId && await bioAvailable() && await confirmBox('Use fingerprint too?', 'Unlock Hisaab with your fingerprint. Your PIN still works.', 'Use fingerprint')) {
     toast(await bioEnable() ? 'PIN and fingerprint set' : 'PIN set. Fingerprint not available.'); render();
@@ -3761,13 +3777,13 @@ document.addEventListener('visibilitychange', () => {
 // ---------------- Event handling ----------------
 const ACT = {
   jump: el => { const t = el.dataset.tab; if (t === 'bills') ui.billOpen = undefined; jump(t); },
-  tab: el => { const t = el.dataset.tab; if (t === 'people') { ui.peopleF = 'all'; ui.peopleSettled = false; } if (t === 'bills') { ui.billOpen = undefined; ui.billLater = false; }
+  tab: el => { const t = el.dataset.tab; if (t === 'people') { ui.peopleF = 'all'; ui.peopleSettled = false; ui.peopleShow = false; } if (t === 'bills') { ui.billOpen = undefined; ui.billLater = false; }
     const ret = t === 'add' && cur.v !== 'add' && S.settings.onboarded ? { tab, stack: [...stack], cur: { ...cur } } : null;
     setTab(t); if (ret && ret.cur.v !== 'home') form.returnTo = ret; },
-  go: el => go(el.dataset.v, el.dataset.p || null),
+  go: el => (el.dataset.v === 'person' && person(el.dataset.p) ? openPersonPage(el.dataset.p) : go(el.dataset.v, el.dataset.p || null)),
   back: () => { if (stack.length) history.back(); else back(); },
   goPending: el => {
-    if (el.dataset.seg === 'rec') { ui.peopleF = 'owed'; ui.peopleQ = ''; jump('people'); }
+    if (el.dataset.seg === 'rec') { ui.peopleF = 'owed'; ui.peopleQ = ''; ui.peopleShow = true; jump('people'); }
     else { ui.billOpen = undefined; jump('bills'); }
   },
   peopleSeg: el => { ui.peopleSeg = el.dataset.seg; render(); },
@@ -4175,7 +4191,7 @@ const ACT = {
   pickRestore: () => $('#fileRestore').click(),
   eraseAll: () => eraseAll(),
   setPin: () => S.settings.pinHash ? withReveal(() => startSetPin()) : startSetPin(),
-  cancelPinSet: () => { revealCb = null; pinMode = null; pinBuf = ''; $('#lock').hidden = true; drawKeypad(); },
+  cancelPinSet: () => { revealCb = null; revealOne = false; pinMode = null; pinBuf = ''; $('#lock').hidden = true; drawKeypad(); },
   pinLenSwap: () => startSetPin(pinMode && pinMode.len === 4 ? 6 : 4),
   bioUnlock: () => bioUnlock(),
   bioOn: () => withReveal(() => ACT.bioOnNow()),
@@ -4608,17 +4624,17 @@ async function driveRestoreFile(id) {
 
 // ---------------- v43: private view, top-ups, cash check, profiles, small backup ----------------
 // Private view is on every time the app opens. Only spending shows until the PIN is entered.
-let privShown = false, revealCb = null;
+let privShown = false, revealCb = null, revealOne = false;
 // Once shown, balances stay shown for a while, even if the app is closed and opened again
 function showMins() { return [10, 60, 0].includes(S.settings.showMins) ? S.settings.showMins : 10; }
 function markShown(on) { try { if (on) localStorage.setItem('hisaab_shown', String(Date.now())); else localStorage.removeItem('hisaab_shown'); } catch (e) { /* ignore */ } }
 function stillShown() {
   try { const t = Number(localStorage.getItem('hisaab_shown') || 0), m = showMins(); return !!(S.settings.pinHash && !S.settings.lockOpen && t && t <= Date.now() && (!m || Date.now() - t < m * 60000)); } catch (e) { return false; }
 }
-function eyePill() { return `<button class="btn sm eyepill" data-act="privEye">${svgIcon(priv() ? 'eyeoff' : 'eye')}${priv() ? 'Show' : 'Hide'}</button>`; }
+function eyePill() { const h = priv() || !ui.peopleShow; return `<button class="btn sm eyepill" data-act="peopleEye">${svgIcon(h ? 'eyeoff' : 'eye')}${h ? 'Show' : 'Hide'}</button>`; }
 const PRIV_BLOCK = ['accounts', 'account', 'pending', 'trash', 'datacheck', 'works', 'work', 'workmore', 'templates'];
 const priv = () => !privShown && !!S && S.settings.onboarded && !S.settings.sample;
-const hid = e => priv() && !(e.draft || e.type === 'expense' || (e.type === 'adjustment' && e.amount < 0) || (e.type === 'expected' && e.direction === 'out'));
+const hid = e => priv() && !(cur.v === 'person' && ui.onePerson && [e.personId, e.viaPersonId, e.spentOn].includes(ui.onePerson)) && !(e.draft || e.type === 'expense' || (e.type === 'adjustment' && e.amount < 0) || (e.type === 'expected' && e.direction === 'out'));
 const pm = v => (priv() ? '…' : money(v));
 // Bills saved by older versions were all marked as estimates. One that is the same every time gets its amount back.
 function fixBillAmounts() {
@@ -4682,9 +4698,9 @@ function privPeople() {
   live().forEach(e => { for (const id of [e.personId, e.spentOn, e.viaPersonId]) if (id && (!last[id] || e.date > last[id])) last[id] = e.date; });
   const az = S.people.filter(p => !q || p.name.toLowerCase().includes(q)).sort((x, y) => x.name.localeCompare(y.name));
   const few = az.length <= 6, rec = az.filter(p => last[p.id]).sort((x, y) => (last[x.id] < last[y.id] ? 1 : last[x.id] > last[y.id] ? -1 : 0)).slice(0, 5);
-  const row = p => `<button class="list-item" data-act="go" data-v="person" data-p="${p.id}">${personAvatar(p)}<div class="li-main"><div class="li-title">${esc(p.name)}</div><div class="li-sub">${esc(p.role || kindShort(p.kind))}</div></div><span class="chev" aria-hidden="true">›</span></button>`;
+  const row = p => `<button class="list-item" data-act="go" data-v="person" data-p="${p.id}">${personAvatar(p)}<div class="li-main"><div class="li-title">${esc(p.name)}</div><div class="li-sub">${esc(p.role || kindShort(p.kind))}</div></div><div class="li-amt stars" aria-label="Amount hidden">****</div><span class="chev" aria-hidden="true">›</span></button>`;
   const flat = q || few || !rec.length, open = !!ui.peopleSettled;
-  return `<div class="bhead"><div><div class="ttl">People</div><div class="sub">Balances are hidden</div></div><div class="bhead-r">${eyePill()}<button class="btn sm" data-act="editPerson" aria-label="Add person">+ Add</button></div></div>
+  return `<div class="bhead"><div><div class="ttl">People</div><div class="sub">Tap a name to open it</div></div><div class="bhead-r">${eyePill()}<button class="btn sm" data-act="editPerson" aria-label="Add person">+ Add</button></div></div>
   ${S.people.length > 10 || q ? `<input class="inp" style="width:100%;margin-bottom:6px" placeholder="Search people" value="${esc(ui.peopleQ)}" data-ui="peopleQ">` : ''}
   ${flat ? `<div class="list">${az.map(row).join('') || `<div class="empty">${q ? 'No match.' : 'No people yet.'}</div>`}</div>`
     : `<div class="sec-title">Recent</div><div class="list">${rec.map(row).join('')}</div><button class="foldrow" data-act="peopleSettled" aria-expanded="${open}"><span>All people (${az.length})</span><span aria-hidden="true">${open ? '▴' : '▾'}</span></button>${open ? `<div class="list">${az.map(row).join('')}</div>` : ''}`}`;
@@ -4806,8 +4822,8 @@ async function backupSizes() {
 }
 
 Object.assign(ACT, {
-  privEye: () => { if (privShown) { privShown = false; markShown(false); closeSheet(); render(); } else withReveal(() => {}); },
-  cancelReveal: () => { if (!revealCb) return; revealCb = null; pinBuf = ''; $('#lock').hidden = true; },
+  privEye: () => { revealOne = false; if (privShown) { privShown = false; markShown(false); closeSheet(); render(); } else withReveal(() => {}); },
+  cancelReveal: () => { if (!revealCb) return; revealCb = null; revealOne = false; pinBuf = ''; $('#lock').hidden = true; },
   pickTopup: () => { form.topup = !form.topup; form.categoryId = ''; deriveType(); render(); },
   waPerson: el => openWhatsApp(person(el.dataset.p)?.phone || '', ''),
   pickPhoto: () => $('#filePhoto').click(),
@@ -5218,7 +5234,7 @@ function billsList() {
   const row = e => { const on = e.id === openId;
     return `<div class="brow ${on ? 'on' : ''}"><button class="brow-h" data-act="billOpen" data-id="${e.id}" aria-expanded="${on}">${entryIcon(e)}<span class="li-main"><span class="li-title">${esc(entryTitle(e))}</span><span class="li-sub">${due(e)}</span></span><span class="brow-a ${e.estimated ? 'muted' : ''}">${e.estimated ? 'amount not known' : money(expectedInfo(e).rem)}</span></button>
     ${on ? `<div class="brow-b"><div class="btn-row"><button class="btn primary" data-act="payExpected" data-id="${e.id}">Pay</button><button class="btn" data-act="billPaid" data-id="${e.id}">Already paid</button></div>
-      <div class="hlinks"><button class="link" data-act="setBillAmt" data-id="${e.id}">${e.estimated ? 'Enter amount' : 'Change amount'}</button><span>·</span><button class="link" data-act="go" data-v="bill" data-p="${esc(billSid(e))}">Past months</button></div></div>` : ''}</div>`; };
+      <div class="hlinks"><button class="link" data-act="setBillAmt" data-id="${e.id}">${e.estimated ? 'Enter amount' : 'Change amount'}</button><span>·</span><button class="link" data-act="go" data-v="bill" data-p="${esc(billSid(e))}">Past months</button><span>·</span><button class="link danger" data-act="billStop" data-sid="${esc(billSid(e))}">Stop</button></div></div>` : ''}</div>`; };
   const later = !now.length || ui.billLater || g.later.some(e => e.id === ui.billOpen);
   const sec = (l, n, cls = '') => n.length ? `<div class="sec-title ${cls}">${l}</div><div class="bgroup">${n.map(row).join('')}</div>` : '';
   if (!any) return `<div class="empty">No bills yet. Add electricity, gas, internet, rent, or subscriptions like Netflix or ChatGPT.</div><button class="btn primary block" data-act="addBill">+ Add bill</button>${incomeDueHtml()}`;
@@ -5315,7 +5331,7 @@ Object.assign(ACT, {
   },
   peopleSettled: () => { ui.peopleSettled = !ui.peopleSettled; render(); },
   personMenu: el => { const pid = el.dataset.p, p = person(pid), pv = personalOwed(pid), cl = claimSplit(pid).claims, o = (act, icon, l, x = `data-p="${pid}"`) => `<button class="opt" data-act="${act}" ${x}>${svgIcon(icon)} ${l}</button>`;
-    openSheet(`${sheetHead(esc(p.name))}<div class="optlist moreopts">${o('editPerson', 'pencil', 'Edit person', `data-id="${pid}"`)}${pv > 0 && p.phone ? o('remindWA', 'phone', 'Remind on WhatsApp') : ''}${cl ? o('claimShare', 'brief', 'Claim list') : ''}${personLines(pid).length ? o('sharePerson', 'list', 'Share statement') : ''}${o('privEye', 'eyeoff', 'Hide balances')}</div>`); },
+    openSheet(`${sheetHead(esc(p.name))}<div class="optlist moreopts">${o('editPerson', 'pencil', 'Edit person', `data-id="${pid}"`)}${pv > 0 && p.phone ? o('remindWA', 'phone', 'Remind on WhatsApp') : ''}${cl ? o('claimShare', 'brief', 'Claim list') : ''}${personLines(pid).length ? o('sharePerson', 'list', 'Share statement') : ''}${priv() ? '' : o('privEye', 'eyeoff', 'Hide balances')}</div>`); },
 });
 
 Object.assign(ACT, {
@@ -5348,3 +5364,33 @@ Object.assign(ACT, {
 Object.assign(ACT, {
   showMinsSet: el => withReveal(async () => { S.settings.showMins = Number(el.dataset.v); await save(); render(); })
 });
+
+// ================= v51: one person at a time, stop a bill =================
+function openPersonPage(pid) {
+  const p = person(pid), show = () => { ui.onePerson = pid; go('person', pid); };
+  if (!priv()) { ui.peopleShow = false; go('person', pid); return; }
+  if (p.open) { show(); return; }
+  revealOne = true; withReveal(show);
+}
+async function stopBill(sid) {
+  const cyc = billCycles(sid); if (!cyc.length) return;
+  const name = entryTitle(cyc.at(-1).b), paid = cyc.some(x => x.paid > 0), open = cyc.some(x => x.open);
+  if (!(await confirmBox(open ? 'Stop this bill?' : 'Delete this bill?', `${esc(name)} will not ask to be paid again.${paid ? ' Payments you already recorded stay in your entries.' : ''}`, open ? 'Stop' : 'Delete', true, open ? 'Keep it' : 'Cancel'))) return;
+  const snap = JSON.stringify(S), now = new Date().toISOString(), rm = new Set();
+  for (const x of cyc) {
+    if (x.open && x.paid > 0) { x.b.closed = true; x.b.spawned = true; }
+    else if (x.open || !paid || !open) { if (!x.paid) rm.add(x.b.id); }
+  }
+  if (!open && paid) for (const x of cyc) { for (const e of x.pays) delete e.linkExpected; rm.add(x.b.id); }
+  S.trash = [...S.entries.filter(e => rm.has(e.id)).map(e => ({ ...e, deletedAt: now, relink: [] })), ...(S.trash || [])].slice(0, 300);
+  S.entries = S.entries.filter(e => !rm.has(e.id));
+  ui.billOpen = undefined; await save();
+  if (cur.v === 'bill' && !billSeries(sid).length) { if (stack.length) stepBack(); else setTab('bills'); } else render();
+  toast(`${name} ${open ? 'stopped' : 'deleted'}`, snap);
+}
+Object.assign(ACT, {
+  billStop: el => stopBill(el.dataset.sid),
+  peopleEye: () => { revealOne = false; if (priv()) { withReveal(() => { ui.peopleShow = true; render(); }); return; } if (ui.peopleShow) { ui.peopleShow = false; ACT.privEye(); return; } ui.peopleShow = true; render(); },
+  entMore: () => openSheet(`${sheetHead('All entries')}<div class="optlist moreopts"><button class="opt" data-act="entView">${svgIcon(ui.entView === 'cal' ? 'list' : 'cal')} ${ui.entView === 'cal' ? 'Show as list' : 'Show as calendar'}</button><button class="opt" data-act="exportEntries">${svgIcon('receipt')} Export</button></div>`)
+});
+{ const ev0 = ACT.entView; ACT.entView = el => { closeSheet(); ev0(el); }; }
