@@ -1756,7 +1756,7 @@ function openMenu() {
   const here = v => (cur.v === v ? ' on' : '');
   const it = (v, icon, label, meta, act) => `<button class="dr-item${here(v)}" ${act || `data-act="go" data-v="${v}"`}>${svgIcon(icon)}<span class="dr-l">${label}</span>${meta !== '' && meta != null ? `<span class="dr-m">${meta}</span>` : ''}</button>`;
   $('#menuPanel').innerHTML = `<div class="dr-head">
-      <div class="dr-brand"><img src="icon.svg?v=49" alt="" width="36" height="36"><div><b>Hisaab</b><span>Your money and people</span></div></div>
+      <div class="dr-brand"><img src="icon.svg?v=50" alt="" width="36" height="36"><div><b>Hisaab</b><span>Your money and people</span></div></div>
       <button class="dr-acct ${bad || off ? 'warn' : ''}" data-act="go" data-v="backup"><span class="ico av">${svgIcon('cloud')}</span><span class="dr-acct-t">${status}</span>${bad || off ? '<span class="dr-dot"></span>' : ''}</button>
     </div>
     <nav class="dr-nav" aria-label="Menu">
@@ -1779,7 +1779,7 @@ function openMenu() {
       ${it('help', 'help', 'How to use', '')}
       ${it('update', 'swap', 'Check for update', APP_BUILD.replace('hisaab-', ''), 'data-act="checkUpdateNow"')}
     </nav>
-    <p class="dr-foot">Data stays on this phone${DB.ok ? '' : ' (limited storage)'} · v49</p>`;
+    <p class="dr-foot">Data stays on this phone${DB.ok ? '' : ' (limited storage)'} · v50</p>`;
   $('#menu').hidden = false; menuOpen = true; pushHist();
   requestAnimationFrame(() => $('#menu').classList.add('open'));
 }
@@ -3244,6 +3244,8 @@ function entriesCalendar(ym) {
 
 // ---------------- v41: official claims, data checks, bulk edit, merge ----------------
 const isClaim = e => e.type === 'recoverable' && !!e.claim;
+// The area a project's entries were last saved under, so a vehicle stays a vehicle whatever the category
+function areaOfWork(wid) { const e = live().filter(x => x.workId === wid && x.bookId && book(x.bookId) && ['expense', 'recoverable'].includes(x.type)).sort(sortDesc)[0]; return e ? e.bookId : ''; }
 function claimArea(bid) { const b = book(bid); return b && b.official && b.claimFrom && person(b.claimFrom) ? b : null; }
 function claimOn(f) { return f.type === 'expense' && !f.forId && !f.viaFor && !f.linkExpected && !f.claimOff && !!claimArea(f.bookId); }
 function claimSplit(pid) {
@@ -3375,7 +3377,7 @@ function areaClaimHint(bid) {
 // ---------------- App updates ----------------
 // An installed app on Android resumes from memory instead of reloading, so it can keep showing an old version.
 // On start and whenever it comes back to the screen, compare with the version on the server and offer a one-tap update.
-const APP_BUILD = 'hisaab-v49';
+const APP_BUILD = 'hisaab-v50';
 let updShown = false, updLast = 0;
 async function checkForUpdate() {
   if (!location.protocol.startsWith('http') || updShown || Date.now() - updLast < 60000) return;
@@ -4109,7 +4111,7 @@ const ACT = {
   useTpl: el => {
     const t = S.templates.find(x => x.id === el.dataset.id); if (!t) return;
     const d = t.data;
-    openFormWith({ type: d.type, amount: d.amount || '', paidFrom: d.paidFrom || '', accountId: d.accountId || S.accounts[0]?.id || '', toAccountId: d.toAccountId || '', bookId: d.bookId || '', categoryId: d.categoryId || '', workId: d.workId || '', personId: d.personId || '', recoverFrom: d.recoverFrom || '', note: d.note || '', direction: d.direction || 'in', returnTo: null });
+    openFormWith({ type: d.type, amount: d.amount || '', paidFrom: d.paidFrom || '', accountId: d.accountId || S.accounts[0]?.id || '', toAccountId: d.toAccountId || '', bookId: d.bookId || '', categoryId: d.categoryId || '', workId: d.workId || '', personId: d.personId || '', recoverFrom: d.recoverFrom || '', note: d.note || '', direction: d.direction || 'in', returnTo: null, bookTouched: !!d.bookId });
   },
   quickType: el => {
     const t = el.dataset.type, pid = el.dataset.p || '';
@@ -4156,7 +4158,7 @@ const ACT = {
   shareWA: el => { closeSheet(); const p = person(el.dataset.p); openWhatsApp(p.phone, personStatementText(p.id)); },
   printPerson: el => { closeSheet(); printPerson(el.dataset.p); },
   shareWork: el => openWhatsApp('', workText(el.dataset.p)),
-  addToWork: el => openFormWith({ type: 'expense', workId: el.dataset.p }),
+  addToWork: el => { const b = areaOfWork(el.dataset.p); openFormWith({ type: 'expense', workId: el.dataset.p, ...(b ? { bookId: b, bookTouched: true } : {}) }); },
   giveForWork: el => { openFormWith({ type: 'expense', workId: el.dataset.p, forOpen: true, what: 'spend' }); },
   recoverWork: el => openRecovery(live().filter(e => e.type === 'recoverable' && e.workId === el.dataset.p && recInfo(e).remaining > 0).map(e => e.id), { returnTo: { tab, stack: [...stack], cur: { ...cur } } }),
   toggleWorkDone: async el => { const w = work(el.dataset.p); if (!w) return; w.closed = !w.closed; await save(); toast(w.closed ? 'Marked as finished' : 'Reopened'); render(); },
@@ -4282,6 +4284,7 @@ document.addEventListener('change', e => {
   if (t.dataset.actChange === 'workRange') { ui.workRange = t.value; render(); return; }
   if (t.dataset.f === 'note' && cur.v === 'add' && !form.categoryId && !form.editingId && form.type !== 'transfer') { form.note = t.value; const g = guessCatFromNote(t.value); if (g) { form.categoryId = g; if (!form.bookTouched && typeof areaForCat === 'function') { const a = areaForCat(g); if (a) form.bookId = a; } render(); return; } }
   if (t.dataset.f === 'workId' && t.value === '__new') { t.value = form.workId || ''; openWorkEditor(null, true); return; }
+  if (t.dataset.f === 'workId' && t.value && !form.editingId && !form.bookTouched) { const b = areaOfWork(t.value); if (b) { form.bookId = b; form.bookTouched = true; } }
   if (t.dataset.f && (t.closest('.achips') || t.closest('.dchips'))) { // v40 chips: store and redraw so the chip shows the new choice
     const k = t.dataset.f; form[k] = k === 'date' ? (t.value || today()) : t.value;
     if (k === 'toAccountId') deriveType();
