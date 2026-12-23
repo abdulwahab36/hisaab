@@ -1,4 +1,4 @@
-@font-face { font-family: 'Hisaab Sans'; src: url('font.woff2?v=48') format('woff2'); font-weight: 400 700; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Hisaab Sans'; src: url('font.woff2?v=49') format('woff2'); font-weight: 400 700; font-style: normal; font-display: swap; }
 :root {
   --bg: #f4f5f7;
   --card: #ffffff;
@@ -1238,3 +1238,13 @@ a.btn { color: var(--text); text-decoration: none; } a.btn.primary { color: var(
 
 /* v48 */
 .hspent b { white-space: nowrap; }
+
+/* v49 */
+.bhead-r { display: flex; gap: 8px; flex: none; }
+.bhead .ttl { font-size: 24px; font-weight: 700; line-height: 1.3; }
+.eyepill svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; }
+.bhead { align-items: center; } .bhead .big { white-space: nowrap; } .bhead + .inp { margin-top: 8px; }
+.bhead .btn { padding: 8px 12px; }
+.iv-month { position: relative; } .iv-month .inseye { position: absolute; right: 44px; top: 50%; transform: translateY(-50%); }
+.inseye svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; }
+.opt3 { display: grid; gap: 8px; margin-top: 10px; }

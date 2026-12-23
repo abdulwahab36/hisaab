@@ -614,6 +614,7 @@ function applyPrefs() {
   const m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute('content', dark ? '#121417' : '#ffffff');
 }
 function render() {
+  if (privShown) markShown(true);
   applyPrefs();
   const onb = !S.settings.onboarded;
   document.body.classList.toggle('onboarding', onb);
@@ -888,14 +889,13 @@ function peopleList() {
       ${v(p) ? `<div class="li-amt ${v(p) > 0 ? 'in' : 'out'}">${money(Math.abs(v(p)))}</div>` : ''}<span class="chev" aria-hidden="true">›</span></button>`;
   const openZ = q || ui.peopleSettled || (!inP.length && !outP.length && !un.length);
   if (!S.people.length && !un.length) return '<div class="empty">No people yet. Add family, a friend or your office, then record what you give or receive on their page.</div><button class="btn primary block" data-act="editPerson">+ Add person</button>';
-  return `${q ? '' : `<div class="bhead"><div><div class="lbl">To get back</div><div class="big">${tot ? money(tot) : 'Nothing'}</div>${owe ? `<div class="sub">You owe ${money(owe)}</div>` : ''}</div></div>`}
+  return `<div class="bhead"><div class="ttl">People</div><div class="bhead-r">${eyePill()}<button class="btn sm" data-act="editPerson" aria-label="Add person">+ Add</button></div></div>${q ? '' : `<div class="bhead ptotal"><div><div class="lbl">To get back</div><div class="big">${tot ? money(tot) : 'Nothing'}</div>${owe ? `<div class="sub">You owe ${money(owe)}</div>` : ''}</div></div>`}
   ${S.people.length > 10 || q ? `<input class="inp" style="width:100%;margin-bottom:6px" placeholder="Search people" value="${esc(ui.peopleQ)}" data-ui="peopleQ">` : ''}
   ${pf === 'owed' && !q && ageBarsHtml() ? `<div class="card owe-age"><div class="iv-h" style="margin:0 0 8px">How old <span>follow up the oldest first</span></div>${ageBarsHtml()}</div>` : ''}
   ${inP.length || (un.length && !q) ? `<div class="sec-title">Owes you</div><div class="list">${inP.map(row).join('')}${un.length && !q ? `<button class="list-item" data-act="openUnassigned"><div class="li-main"><div class="li-title">Not linked to a person</div><div class="li-sub">${un.length} item${un.length > 1 ? 's' : ''}</div></div><div class="li-amt in">${money(unT)}</div><span class="chev">›</span></button>` : ''}</div>` : ''}
   ${outP.length ? `<div class="sec-title">You owe</div><div class="list">${outP.map(row).join('')}</div>` : ''}
   ${zero.length ? `<button class="foldrow" data-act="peopleSettled" aria-expanded="${!!openZ}"><span>Settled (${zero.length})</span><span aria-hidden="true">${openZ ? '▴' : '▾'}</span></button>${openZ ? `<div class="list">${zero.map(row).join('')}</div>` : ''}` : ''}
-  ${q && !all.length ? '<div class="empty">No match.</div>' : ''}
-  <button class="btn block mt" data-act="editPerson">+ Add person</button>`;
+  ${q && !all.length ? '<div class="empty">No match.</div>' : ''}`;
 }
 
 VIEWS.person = (pid) => {
@@ -1756,7 +1756,7 @@ function openMenu() {
   const here = v => (cur.v === v ? ' on' : '');
   const it = (v, icon, label, meta, act) => `<button class="dr-item${here(v)}" ${act || `data-act="go" data-v="${v}"`}>${svgIcon(icon)}<span class="dr-l">${label}</span>${meta !== '' && meta != null ? `<span class="dr-m">${meta}</span>` : ''}</button>`;
   $('#menuPanel').innerHTML = `<div class="dr-head">
-      <div class="dr-brand"><img src="icon.svg?v=48" alt="" width="36" height="36"><div><b>Hisaab</b><span>Your money and people</span></div></div>
+      <div class="dr-brand"><img src="icon.svg?v=49" alt="" width="36" height="36"><div><b>Hisaab</b><span>Your money and people</span></div></div>
       <button class="dr-acct ${bad || off ? 'warn' : ''}" data-act="go" data-v="backup"><span class="ico av">${svgIcon('cloud')}</span><span class="dr-acct-t">${status}</span>${bad || off ? '<span class="dr-dot"></span>' : ''}</button>
     </div>
     <nav class="dr-nav" aria-label="Menu">
@@ -1779,7 +1779,7 @@ function openMenu() {
       ${it('help', 'help', 'How to use', '')}
       ${it('update', 'swap', 'Check for update', APP_BUILD.replace('hisaab-', ''), 'data-act="checkUpdateNow"')}
     </nav>
-    <p class="dr-foot">Data stays on this phone${DB.ok ? '' : ' (limited storage)'} · v48</p>`;
+    <p class="dr-foot">Data stays on this phone${DB.ok ? '' : ' (limited storage)'} · v49</p>`;
   $('#menu').hidden = false; menuOpen = true; pushHist();
   requestAnimationFrame(() => $('#menu').classList.add('open'));
 }
@@ -2546,11 +2546,12 @@ VIEWS.backup = () => {
 VIEWS.security = () => {
   const on = !!S.settings.pinHash;
   return `<div class="card">
-  ${on ? `<p style="margin-bottom:12px">PIN is <b>on</b> (${S.settings.pinLen || 4} digits). ${S.settings.lockOpen ? `It is asked when you open the app and after ${S.settings.lockAfter} seconds away.` : 'It is asked only when you tap the eye to show balances. They hide again when you close the app or leave it for 2 minutes.'}</p>
+  ${on ? `<p style="margin-bottom:12px">PIN is <b>on</b> (${S.settings.pinLen || 4} digits). ${S.settings.lockOpen ? `It is asked when you open the app and after ${S.settings.lockAfter} seconds away.` : 'It is asked only when you tap the eye to show balances. Tap the eye again to hide them at once.'}</p>
     <div class="btn-row"><button class="btn" data-act="setPin">Change PIN</button><button class="btn danger" data-act="removePin">Turn off</button></div>`
   : `<p style="margin-bottom:12px">Lock the app with a 4 or 6 digit PIN. If you forget it, the only way back in is erasing data on this phone and restoring a backup.</p>
     <button class="btn primary block" data-act="setPin">Set PIN</button>`}
   </div>
+  ${on && !S.settings.lockOpen ? `<div class="card"><b>After I show balances, hide them</b><div class="opt3">${[[10, 'After 10 min away'], [60, 'After 1 hour away'], [0, 'Only when I tap the eye']].map(([v, l]) => `<button class="opt ${showMins() === v ? 'on' : ''}" data-act="showMinsSet" data-v="${v}" aria-pressed="${showMins() === v}">${l}</button>`).join('')}</div></div>` : ''}
   ${on ? `<div class="card"><div class="row"><div class="grow"><b>Ask every time I open the app</b><div class="muted small">${S.settings.lockOpen ? 'On. Nobody can see anything without your PIN.' : 'Off. Anyone holding your unlocked phone can see spending and bills, but not balances.'}</div></div><button class="btn sm ${S.settings.lockOpen ? '' : 'primary'}" data-act="lockOpenT">Turn ${S.settings.lockOpen ? 'off' : 'on'}</button></div></div>` : ''}
   ${on ? `<div class="card"><div class="row"><div class="grow"><b>Fingerprint</b><div class="muted small">${S.settings.bioId ? 'On. Your PIN still works.' : 'Unlock with your fingerprint instead of typing the PIN.'}</div></div>
     ${S.settings.bioId ? '<button class="btn sm" data-act="bioOff">Turn off</button>' : '<button class="btn sm primary" data-act="bioOn">Turn on</button>'}</div></div>` : ''}`;
@@ -2636,7 +2637,7 @@ const HELP = [
     ['I see the Welcome screen and my entries are gone', `<p>Don't enter new balances yet. First, open Hisaab the same way as before (same icon, same browser, same link). If it's still empty, on the Welcome screen tap <b>Restore from backup</b> and choose Google Drive or your backup file.</p>`],
     ['Private view: hide balances from others', `<p>The <b>eye</b> at the top of Home. Hisaab always opens with balances, income, top-ups, loans and projects hidden; only spending shows. Tap the eye and enter your PIN to see everything. It hides again when the app closes or locks.</p><p>If the Home area has a monthly budget (<b>☰ → Budgets</b>), Home shows what is left of it.</p>`],
     ['Small backup without photos', `<p><b>☰ → Backup &amp; restore → Small backup</b> has every entry but no photos, so the file stays small enough to send.</p>`],
-    ['Lock the app with a PIN or fingerprint', `<p><b>☰ → App lock → Set PIN</b>: type 4 digits (or tap "Use 6 digits"), then type it again. It moves on by itself, no OK button. Then you can turn on <b>fingerprint</b>. The app opens without asking; the PIN or fingerprint is needed only to show balances. To be asked at every opening, turn on <b>Ask every time I open the app</b> there. <b>☰ → Lock now</b> locks it straight away.</p><p>After 5 wrong tries the keypad waits 30 seconds. A forgotten PIN can't be recovered: erase data on the phone and restore your backup.</p>`]
+    ['Lock the app with a PIN or fingerprint', `<p><b>☰ → App lock → Set PIN</b>: type 4 digits (or tap "Use 6 digits"), then type it again. It moves on by itself, no OK button. Then you can turn on <b>fingerprint</b>. The app opens without asking; the PIN or fingerprint is needed only to show balances. They stay shown until you are away for 10 minutes; you can change that there. To be asked at every opening, turn on <b>Ask every time I open the app</b> there. <b>☰ → Lock now</b> locks it straight away.</p><p>After 5 wrong tries the keypad waits 30 seconds. A forgotten PIN can't be recovered: erase data on the phone and restore your backup.</p>`]
   ]],
   ['Settings', [
     ['Bigger text, dark mode, currency', `<p><b>☰ → Preferences</b>: Appearance (same as phone, light, dark), Text size, Currency symbol, Number style (12,50,000 or 1,250,000).</p>`],
@@ -3374,7 +3375,7 @@ function areaClaimHint(bid) {
 // ---------------- App updates ----------------
 // An installed app on Android resumes from memory instead of reloading, so it can keep showing an old version.
 // On start and whenever it comes back to the screen, compare with the version on the server and offer a one-tap update.
-const APP_BUILD = 'hisaab-v48';
+const APP_BUILD = 'hisaab-v49';
 let updShown = false, updLast = 0;
 async function checkForUpdate() {
   if (!location.protocol.startsWith('http') || updShown || Date.now() - updLast < 60000) return;
@@ -3663,7 +3664,7 @@ function unlockNow() {
 }
 function showLock(reveal, noBio) {
   pinBuf = ''; pinMode = null;
-  if (!reveal) { if (privShown && sheetOpen) closeSheet(); privShown = false; revealCb = null; }
+  if (!reveal) { if (privShown && sheetOpen) closeSheet(); privShown = false; revealCb = null; markShown(false); }
   $('#lockTitle').textContent = reveal ? 'PIN to show balances' : 'Enter your PIN';
   lockMsg('');
   $('#lockAlt').textContent = reveal ? 'Cancel' : 'Forgot PIN?'; $('#lockAlt').dataset.act = reveal ? 'cancelReveal' : 'forgotPin'; $('#lockAlt').style.visibility = '';
@@ -3749,9 +3750,9 @@ let lastHidden = 0;
 document.addEventListener('visibilitychange', () => {
   if (S && document.hidden && S.settings.drive.connected && S.settings.driveDirty && tokenValid()) { clearTimeout(driveTimer); driveBackup(false); }
   if (!S || !S.settings.pinHash) return;
-  if (document.hidden) lastHidden = Date.now();
+  if (document.hidden) { lastHidden = Date.now(); if (privShown) markShown(true); }
   else if (lastHidden && S.settings.lockOpen && Date.now() - lastHidden > S.settings.lockAfter * 1000) showLock();
-  else if (lastHidden && !S.settings.lockOpen && privShown && !revealCb && Date.now() - lastHidden > 120000) { lastHidden = 0; if (sheetOpen) closeSheet(); privShown = false; render(); }
+  else if (lastHidden && !S.settings.lockOpen && privShown && !revealCb && showMins() && Date.now() - lastHidden > showMins() * 60000) { lastHidden = 0; if (sheetOpen) closeSheet(); privShown = false; markShown(false); render(); }
   else if (!$('#lock').hidden && S.settings.bioId && !pinMode) setTimeout(bioUnlock, 250);
 });
 
@@ -4605,6 +4606,13 @@ async function driveRestoreFile(id) {
 // ---------------- v43: private view, top-ups, cash check, profiles, small backup ----------------
 // Private view is on every time the app opens. Only spending shows until the PIN is entered.
 let privShown = false, revealCb = null;
+// Once shown, balances stay shown for a while, even if the app is closed and opened again
+function showMins() { return [10, 60, 0].includes(S.settings.showMins) ? S.settings.showMins : 10; }
+function markShown(on) { try { if (on) localStorage.setItem('hisaab_shown', String(Date.now())); else localStorage.removeItem('hisaab_shown'); } catch (e) { /* ignore */ } }
+function stillShown() {
+  try { const t = Number(localStorage.getItem('hisaab_shown') || 0), m = showMins(); return !!(S.settings.pinHash && !S.settings.lockOpen && t && t <= Date.now() && (!m || Date.now() - t < m * 60000)); } catch (e) { return false; }
+}
+function eyePill() { return `<button class="btn sm eyepill" data-act="privEye">${svgIcon(priv() ? 'eyeoff' : 'eye')}${priv() ? 'Show' : 'Hide'}</button>`; }
 const PRIV_BLOCK = ['accounts', 'account', 'pending', 'trash', 'datacheck', 'works', 'work', 'workmore', 'templates'];
 const priv = () => !privShown && !!S && S.settings.onboarded && !S.settings.sample;
 const hid = e => priv() && !(e.draft || e.type === 'expense' || (e.type === 'adjustment' && e.amount < 0) || (e.type === 'expected' && e.direction === 'out'));
@@ -4667,11 +4675,16 @@ function personHead(p, share) {
 function CALL_SVG() { return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 3.5h3l1.5 4-2 1.5a12 12 0 0 0 6 6l1.5-2 4 1.5v3a2 2 0 0 1-2.2 2A17 17 0 0 1 4.5 5.7a2 2 0 0 1 2-2.2z"/></svg>'; }
 function WA_SVG() { return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1.2-4A8 8 0 1 1 8.2 19z M9 10h6 M9 13.5h4"/></svg>'; }
 function privPeople() {
-  const q = ui.peopleQ.trim().toLowerCase();
-  const l = S.people.filter(p => !q || p.name.toLowerCase().includes(q)).sort((a, b) => a.name.localeCompare(b.name));
-  return `${privNote()}${S.people.length > 10 || q ? `<input class="inp" style="width:100%;margin-bottom:6px" placeholder="Search people" value="${esc(ui.peopleQ)}" data-ui="peopleQ">` : ''}
-  <div class="list">${l.map(p => `<button class="list-item" data-act="go" data-v="person" data-p="${p.id}">${personAvatar(p)}<div class="li-main"><div class="li-title">${esc(p.name)}</div><div class="li-sub">${esc(p.role || kindShort(p.kind))}</div></div><span class="chev" aria-hidden="true">›</span></button>`).join('') || `<div class="empty">${q ? 'No match.' : 'No people yet.'}</div>`}</div>
-  <button class="btn block mt" data-act="editPerson">+ Add person</button>`;
+  const q = ui.peopleQ.trim().toLowerCase(), last = {};
+  live().forEach(e => { for (const id of [e.personId, e.spentOn, e.viaPersonId]) if (id && (!last[id] || e.date > last[id])) last[id] = e.date; });
+  const az = S.people.filter(p => !q || p.name.toLowerCase().includes(q)).sort((x, y) => x.name.localeCompare(y.name));
+  const few = az.length <= 6, rec = az.filter(p => last[p.id]).sort((x, y) => (last[x.id] < last[y.id] ? 1 : last[x.id] > last[y.id] ? -1 : 0)).slice(0, 5);
+  const row = p => `<button class="list-item" data-act="go" data-v="person" data-p="${p.id}">${personAvatar(p)}<div class="li-main"><div class="li-title">${esc(p.name)}</div><div class="li-sub">${esc(p.role || kindShort(p.kind))}</div></div><span class="chev" aria-hidden="true">›</span></button>`;
+  const flat = q || few || !rec.length, open = !!ui.peopleSettled;
+  return `<div class="bhead"><div><div class="ttl">People</div><div class="sub">Balances are hidden</div></div><div class="bhead-r">${eyePill()}<button class="btn sm" data-act="editPerson" aria-label="Add person">+ Add</button></div></div>
+  ${S.people.length > 10 || q ? `<input class="inp" style="width:100%;margin-bottom:6px" placeholder="Search people" value="${esc(ui.peopleQ)}" data-ui="peopleQ">` : ''}
+  ${flat ? `<div class="list">${az.map(row).join('') || `<div class="empty">${q ? 'No match.' : 'No people yet.'}</div>`}</div>`
+    : `<div class="sec-title">Recent</div><div class="list">${rec.map(row).join('')}</div><button class="foldrow" data-act="peopleSettled" aria-expanded="${open}"><span>All people (${az.length})</span><span aria-hidden="true">${open ? '▴' : '▾'}</span></button>${open ? `<div class="list">${az.map(row).join('')}</div>` : ''}`}`;
 }
 async function loadPhotos() { for (const p of S.people) if (p.photo) { try { await loadImg(p.photo); } catch (e) { /* ignore */ } } }
 function squarePhoto(file, size = 200) {
@@ -4790,7 +4803,7 @@ async function backupSizes() {
 }
 
 Object.assign(ACT, {
-  privEye: () => { if (privShown) { privShown = false; render(); } else withReveal(() => {}); },
+  privEye: () => { if (privShown) { privShown = false; markShown(false); closeSheet(); render(); } else withReveal(() => {}); },
   cancelReveal: () => { if (!revealCb) return; revealCb = null; pinBuf = ''; $('#lock').hidden = true; },
   pickTopup: () => { form.topup = !form.topup; form.categoryId = ''; deriveType(); render(); },
   waPerson: el => openWhatsApp(person(el.dataset.p)?.phone || '', ''),
@@ -4929,7 +4942,7 @@ function homeLine(P, per) {
 }
 VIEWS.insights = () => {
   const per = insPer(), P = priv(), sp = ownSpending(per.from, per.to), open = !!ui.insAllCats;
-  const nav = `<div class="iv-month"><button class="icon-btn" data-act="insMove" data-n="-1" aria-label="Previous" ${per.first ? 'disabled' : ''}>‹</button><b>${per.label}</b><button class="icon-btn" data-act="insMove" data-n="1" aria-label="Next" ${per.isCurrent ? 'disabled' : ''}>›</button></div>`;
+  const nav = `<div class="iv-month"><button class="icon-btn" data-act="insMove" data-n="-1" aria-label="Previous" ${per.first ? 'disabled' : ''}>‹</button><b>${per.label}</b><button class="icon-btn" data-act="insMove" data-n="1" aria-label="Next" ${per.isCurrent ? 'disabled' : ''}>›</button>${P || S.settings.sample ? '' : `<button class="icon-btn inseye" data-act="privEye" aria-label="Hide balances">${svgIcon('eye')}</button>`}</div>`;
   const cats = Object.entries(sp.byCat).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
   const catBox = cats.length ? `<button class="btn block mt" data-act="insAllCats" aria-expanded="${open}">${open ? 'Hide categories' : 'See categories'}</button>
     ${open ? `<div class="iv-list" style="margin-top:8px">${cats.map(([id, v]) => `<button class="iv-row" data-act="insCat" data-c="${esc(id)}"><i class="iv-sw" style="background:${id.startsWith('_') ? 'var(--muted)' : cat(id)?.color || 'var(--muted)'}"></i><span class="grow"><span class="iv-rn">${esc(id === '_none' ? 'No category' : id === '_unrec' ? 'Not recorded' : catName(id))}</span></span><span class="iv-rv"><b>${money(v)}</b><span>${Math.round(v / sp.total * 100)}%</span></span></button>`).join('')}</div><button class="link mt" data-act="shareMonth">Share this summary on WhatsApp</button>` : ''}` : '';
@@ -5137,6 +5150,7 @@ async function init() {
   if (qs.get('shared')) { try { const c = await caches.open('hisaab-share'), r = await c.match('./msg'); if (r) shared = await r.text(); await c.delete('./msg'); } catch (e) { /* ignore */ } history.replaceState({ h: 0, i: hpos }, '', location.pathname); }
   await loadPhotos();
   if (shared) history.replaceState({ h: 0, i: hpos }, '', location.pathname);
+  if (stillShown()) privShown = true;
   if (!qs.get('go') && !ar && !shared) restoreNav();
   render();
   let skip = false;
@@ -5298,7 +5312,7 @@ Object.assign(ACT, {
   },
   peopleSettled: () => { ui.peopleSettled = !ui.peopleSettled; render(); },
   personMenu: el => { const pid = el.dataset.p, p = person(pid), pv = personalOwed(pid), cl = claimSplit(pid).claims, o = (act, icon, l, x = `data-p="${pid}"`) => `<button class="opt" data-act="${act}" ${x}>${svgIcon(icon)} ${l}</button>`;
-    openSheet(`${sheetHead(esc(p.name))}<div class="optlist moreopts">${o('editPerson', 'pencil', 'Edit person', `data-id="${pid}"`)}${pv > 0 && p.phone ? o('remindWA', 'phone', 'Remind on WhatsApp') : ''}${cl ? o('claimShare', 'brief', 'Claim list') : ''}${personLines(pid).length ? o('sharePerson', 'list', 'Share statement') : ''}</div>`); },
+    openSheet(`${sheetHead(esc(p.name))}<div class="optlist moreopts">${o('editPerson', 'pencil', 'Edit person', `data-id="${pid}"`)}${pv > 0 && p.phone ? o('remindWA', 'phone', 'Remind on WhatsApp') : ''}${cl ? o('claimShare', 'brief', 'Claim list') : ''}${personLines(pid).length ? o('sharePerson', 'list', 'Share statement') : ''}${o('privEye', 'eyeoff', 'Hide balances')}</div>`); },
 });
 
 Object.assign(ACT, {
@@ -5326,4 +5340,8 @@ Object.assign(ACT, {
     S.settings.noSpend = [...new Set([...(S.settings.noSpend || []), addDays(today(), -1)])].sort().slice(-400);
     await save(); closeSheet(); toast(n < 0 ? money(-n) + ' saved as not recorded' : 'Balances corrected', snap); render();
   }
+});
+
+Object.assign(ACT, {
+  showMinsSet: el => withReveal(async () => { S.settings.showMins = Number(el.dataset.v); await save(); render(); })
 });
