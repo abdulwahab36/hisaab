@@ -601,8 +601,9 @@ document.addEventListener('click', ev => { if (!hpos && isInstalled() && !(ev.ta
 function askQuit() {
   if (hpos) { ignorePop = true; history.go(-hpos); }
   const none = !live().some(e => e.date === today() && e.type !== 'expected');
-  openSheet(`${sheetHead('Close Hisaab?')}<p class="muted" style="margin:-4px 0 16px">${none ? 'You have not added anything today.' : 'Everything you added is saved.'}</p>
-    <div class="btn-row"><button class="btn" data-act="quitYes">Close</button>${none ? '<button class="btn primary" data-act="quitAdd">Add expense</button>' : '<button class="btn primary" data-act="closeSheet">Stay</button>'}</div>`);
+  openSheet(`<h3 class="midh">Do you want to exit?</h3><p class="muted" style="margin:0 0 18px">${none ? 'You have not added anything today.' : 'Everything you added is saved.'}</p>
+    <div class="btn-row"><button class="btn" data-act="quitYes">Exit</button>${none ? '<button class="btn primary" data-act="quitAdd">Add expense</button>' : '<button class="btn primary" data-act="closeSheet">Stay</button>'}</div>${none ? '<button class="link midstay" data-act="closeSheet">Stay in the app</button>' : ''}`);
+  $('#sheetWrap').classList.add('mid');
 }
 
 const TITLES = {
@@ -900,19 +901,20 @@ function peopleList() {
       ${v(p) ? `<div class="li-amt ${v(p) > 0 ? 'in' : 'out'}">${money(Math.abs(v(p)))}</div>` : ''}<span class="chev" aria-hidden="true">›</span></button>`;
   const openZ = q || ui.peopleSettled || (!inP.length && !outP.length && !un.length);
   if (!S.people.length && !un.length) return '<div class="empty">No people yet. Add family, a friend or your office, then record what you give or receive on their page.</div><button class="btn primary block" data-act="editPerson">+ Add person</button>';
-  return `<div class="bhead"><div class="ttl">People</div><div class="bhead-r">${eyePill()}<button class="btn sm" data-act="editPerson" aria-label="Add person">+ Add</button></div></div>${q ? '' : `<div class="bhead ptotal"><div><div class="lbl">To get back</div><div class="big">${tot ? money(tot) : 'Nothing'}</div>${owe ? `<div class="sub">You owe ${money(owe)}</div>` : ''}</div></div>`}
+  return `<div class="bhead"><div class="ttl">People</div><div class="bhead-r"><button class="btn sm" data-act="editPerson" aria-label="Add person">+ Add</button></div></div>${q ? '' : `<div class="bhead ptotal"><div><div class="lbl">To get back</div><div class="big">${tot ? money(tot) : 'Nothing'}</div>${owe ? `<div class="sub">You owe ${money(owe)}</div>` : ''}</div></div>`}
   ${S.people.length > 10 || q ? `<input class="inp" style="width:100%;margin-bottom:6px" placeholder="Search people" value="${esc(ui.peopleQ)}" data-ui="peopleQ">` : ''}
   ${pf === 'owed' && !q && ageBarsHtml() ? `<div class="card owe-age"><div class="iv-h" style="margin:0 0 8px">How old <span>follow up the oldest first</span></div>${ageBarsHtml()}</div>` : ''}
   ${inP.length || (un.length && !q) ? `<div class="sec-title">Owes you</div><div class="list">${inP.map(row).join('')}${un.length && !q ? `<button class="list-item" data-act="openUnassigned"><div class="li-main"><div class="li-title">Not linked to a person</div><div class="li-sub">${un.length} item${un.length > 1 ? 's' : ''}</div></div><div class="li-amt in">${money(unT)}</div><span class="chev">›</span></button>` : ''}</div>` : ''}
   ${outP.length ? `<div class="sec-title">You owe</div><div class="list">${outP.map(row).join('')}</div>` : ''}
   ${zero.length ? `<button class="foldrow" data-act="peopleSettled" aria-expanded="${!!openZ}"><span>Settled (${zero.length})</span><span aria-hidden="true">${openZ ? '▴' : '▾'}</span></button>${openZ ? `<div class="list">${zero.map(row).join('')}</div>` : ''}` : ''}
-  ${q && !all.length ? '<div class="empty">No match.</div>' : ''}`;
+  ${q && !all.length ? '<div class="empty">No match.</div>' : ''}${q ? '' : '<button class="foldrow" data-act="peopleEye"><span>Hide balances</span></button>'}`;
 }
 
 VIEWS.person = (pid) => {
   const p = person(pid);
   if (!p) return '<div class="empty">Person not found.</div>';
-  if (priv() && ui.onePerson !== pid) return personHead(p, false) + privNote();
+  if (priv() && ui.onePerson !== pid) return `${personHead(p, false)}<button class="pbal starbal" data-act="personShow" data-p="${pid}" aria-label="Amount hidden. Tap to show"><span class="lbl">Balance</span><b class="stars">****</b><span class="how">Tap to show</span></button>
+  <div class="pacts2"><div class="two"><button class="btn" data-act="personMoney" data-dir="out" data-p="${pid}">I gave</button><button class="btn" data-act="personMoney" data-dir="in" data-p="${pid}">I received</button></div></div>`;
   if (priv()) { privShown = true; try { return VIEWS.person(pid); } finally { privShown = false; } }
   const bal = personBalances()[pid] || 0, lines = personLines(pid), am = allocMap();
   const openRec = live().filter(e => e.type === 'recoverable' && e.personId === pid && recInfo(e, am).remaining > 0);
@@ -1768,7 +1770,7 @@ function openMenu() {
   const here = v => (cur.v === v ? ' on' : '');
   const it = (v, icon, label, meta, act) => `<button class="dr-item${here(v)}" ${act || `data-act="go" data-v="${v}"`}>${svgIcon(icon)}<span class="dr-l">${label}</span>${meta !== '' && meta != null ? `<span class="dr-m">${meta}</span>` : ''}</button>`;
   $('#menuPanel').innerHTML = `<div class="dr-head">
-      <div class="dr-brand"><img src="icon.svg?v=51" alt="" width="36" height="36"><div><b>Hisaab</b><span>Your money and people</span></div></div>
+      <div class="dr-brand"><img src="icon.svg?v=52" alt="" width="36" height="36"><div><b>Hisaab</b><span>Your money and people</span></div></div>
       <button class="dr-acct ${bad || off ? 'warn' : ''}" data-act="go" data-v="backup"><span class="ico av">${svgIcon('cloud')}</span><span class="dr-acct-t">${status}</span>${bad || off ? '<span class="dr-dot"></span>' : ''}</button>
     </div>
     <nav class="dr-nav" aria-label="Menu">
@@ -1791,7 +1793,7 @@ function openMenu() {
       ${it('help', 'help', 'How to use', '')}
       ${it('update', 'swap', 'Check for update', APP_BUILD.replace('hisaab-', ''), 'data-act="checkUpdateNow"')}
     </nav>
-    <p class="dr-foot">Data stays on this phone${DB.ok ? '' : ' (limited storage)'} · v51</p>`;
+    <p class="dr-foot">Data stays on this phone${DB.ok ? '' : ' (limited storage)'} · v52</p>`;
   $('#menu').hidden = false; menuOpen = true; pushHist();
   requestAnimationFrame(() => $('#menu').classList.add('open'));
 }
@@ -2685,7 +2687,7 @@ let sheetSnap = null;
 const sheetVals = () => [...document.querySelectorAll('#sheet input, #sheet select, #sheet textarea')].map(x => x.type === 'checkbox' ? x.checked : x.value).join('\u0001');
 function openSheet(html) {
   $('#sheet').innerHTML = html;
-  $('#sheetWrap').hidden = false;
+  $('#sheetWrap').classList.remove('mid'); $('#sheetWrap').hidden = false;
   sheetOpen = true;
   // editors (sheets with a Save button) ask before throwing away changes
   sheetSnap = $('#sheet [data-act^="save"]') ? sheetVals() : null;
@@ -3393,7 +3395,7 @@ function areaClaimHint(bid) {
 // ---------------- App updates ----------------
 // An installed app on Android resumes from memory instead of reloading, so it can keep showing an old version.
 // On start and whenever it comes back to the screen, compare with the version on the server and offer a one-tap update.
-const APP_BUILD = 'hisaab-v51';
+const APP_BUILD = 'hisaab-v52';
 let updShown = false, updLast = 0;
 async function checkForUpdate() {
   if (!location.protocol.startsWith('http') || updShown || Date.now() - updLast < 60000) return;
@@ -4698,12 +4700,12 @@ function privPeople() {
   live().forEach(e => { for (const id of [e.personId, e.spentOn, e.viaPersonId]) if (id && (!last[id] || e.date > last[id])) last[id] = e.date; });
   const az = S.people.filter(p => !q || p.name.toLowerCase().includes(q)).sort((x, y) => x.name.localeCompare(y.name));
   const few = az.length <= 6, rec = az.filter(p => last[p.id]).sort((x, y) => (last[x.id] < last[y.id] ? 1 : last[x.id] > last[y.id] ? -1 : 0)).slice(0, 5);
-  const row = p => `<button class="list-item" data-act="go" data-v="person" data-p="${p.id}">${personAvatar(p)}<div class="li-main"><div class="li-title">${esc(p.name)}</div><div class="li-sub">${esc(p.role || kindShort(p.kind))}</div></div><div class="li-amt stars" aria-label="Amount hidden">****</div><span class="chev" aria-hidden="true">›</span></button>`;
+  const row = p => `<button class="list-item" data-act="go" data-v="person" data-p="${p.id}">${personAvatar(p)}<div class="li-main"><div class="li-title">${esc(p.name)}</div><div class="li-sub">${esc(p.role || kindShort(p.kind))}</div></div><span class="chev" aria-hidden="true">›</span></button>`;
   const flat = q || few || !rec.length, open = !!ui.peopleSettled;
-  return `<div class="bhead"><div><div class="ttl">People</div><div class="sub">Tap a name to open it</div></div><div class="bhead-r">${eyePill()}<button class="btn sm" data-act="editPerson" aria-label="Add person">+ Add</button></div></div>
+  return `<div class="bhead"><div><div class="ttl">People</div></div><div class="bhead-r"><button class="btn sm" data-act="editPerson" aria-label="Add person">+ Add</button></div></div>
   ${S.people.length > 10 || q ? `<input class="inp" style="width:100%;margin-bottom:6px" placeholder="Search people" value="${esc(ui.peopleQ)}" data-ui="peopleQ">` : ''}
   ${flat ? `<div class="list">${az.map(row).join('') || `<div class="empty">${q ? 'No match.' : 'No people yet.'}</div>`}</div>`
-    : `<div class="sec-title">Recent</div><div class="list">${rec.map(row).join('')}</div><button class="foldrow" data-act="peopleSettled" aria-expanded="${open}"><span>All people (${az.length})</span><span aria-hidden="true">${open ? '▴' : '▾'}</span></button>${open ? `<div class="list">${az.map(row).join('')}</div>` : ''}`}`;
+    : `<div class="sec-title">Recent</div><div class="list">${rec.map(row).join('')}</div><button class="foldrow" data-act="peopleSettled" aria-expanded="${open}"><span>All people (${az.length})</span><span aria-hidden="true">${open ? '▴' : '▾'}</span></button>${open ? `<div class="list">${az.map(row).join('')}</div>` : ''}`}${S.people.length && !q ? '<button class="foldrow" data-act="peopleEye"><span>All balances</span><span aria-hidden="true">›</span></button>' : ''}`;
 }
 async function loadPhotos() { for (const p of S.people) if (p.photo) { try { await loadImg(p.photo); } catch (e) { /* ignore */ } } }
 function squarePhoto(file, size = 200) {
@@ -5337,7 +5339,7 @@ Object.assign(ACT, {
 Object.assign(ACT, {
   homeBud: () => { const b = homeArea(); if (b) openBudgetSheet('book', b.id); },
   quitAdd: () => { closeSheet(); setTab('add'); },
-  quitYes: () => { closeSheet(); try { window.close(); } catch (e) { /* not allowed on every phone */ } setTimeout(() => { if (!document.hidden) toast('Press Back once more to close'); }, 350); }
+  quitYes: () => { closeSheet(); try { window.close(); } catch (e) { /* not allowed on every phone */ } setTimeout(() => { if (!document.hidden) toast('Press Back once more to exit'); }, 350); }
 });
 
 // ================= v48: catch up after missed days =================
@@ -5367,10 +5369,9 @@ Object.assign(ACT, {
 
 // ================= v51: one person at a time, stop a bill =================
 function openPersonPage(pid) {
-  const p = person(pid), show = () => { ui.onePerson = pid; go('person', pid); };
-  if (!priv()) { ui.peopleShow = false; go('person', pid); return; }
-  if (p.open) { show(); return; }
-  revealOne = true; withReveal(show);
+  if (!priv()) ui.peopleShow = false;
+  else ui.onePerson = person(pid).open ? pid : null;
+  go('person', pid);
 }
 async function stopBill(sid) {
   const cyc = billCycles(sid); if (!cyc.length) return;
@@ -5389,6 +5390,7 @@ async function stopBill(sid) {
   toast(`${name} ${open ? 'stopped' : 'deleted'}`, snap);
 }
 Object.assign(ACT, {
+  personShow: el => { const pid = el.dataset.p; revealOne = true; withReveal(() => { ui.onePerson = pid; render(); }); },
   billStop: el => stopBill(el.dataset.sid),
   peopleEye: () => { revealOne = false; if (priv()) { withReveal(() => { ui.peopleShow = true; render(); }); return; } if (ui.peopleShow) { ui.peopleShow = false; ACT.privEye(); return; } ui.peopleShow = true; render(); },
   entMore: () => openSheet(`${sheetHead('All entries')}<div class="optlist moreopts"><button class="opt" data-act="entView">${svgIcon(ui.entView === 'cal' ? 'list' : 'cal')} ${ui.entView === 'cal' ? 'Show as list' : 'Show as calendar'}</button><button class="opt" data-act="exportEntries">${svgIcon('receipt')} Export</button></div>`)

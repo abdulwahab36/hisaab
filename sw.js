@@ -1,6 +1,6 @@
 // Offline cache for the app shell. Bump VERSION after changing any file.
-const VERSION = 'hisaab-v51';
-const FILES = ['./', './index.html', './style.css?v=51', './config.js?v=51', './app.js?v=51', './manifest.json', './font.woff2?v=51', './icon.svg?v=51', './icon-192.png?v=51', './icon-512.png?v=51'];
+const VERSION = 'hisaab-v52';
+const FILES = ['./', './index.html', './style.css?v=52', './config.js?v=52', './app.js?v=52', './manifest.json', './font.woff2?v=52', './icon.svg?v=52', './icon-192.png?v=52', './icon-512.png?v=52'];
 const SHARE = 'hisaab-share'; // a shared bank message waits here until the app reads it, then it is deleted
 
 self.addEventListener('install', e => {

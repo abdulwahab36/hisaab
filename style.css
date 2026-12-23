@@ -1,4 +1,4 @@
-@font-face { font-family: 'Hisaab Sans'; src: url('font.woff2?v=51') format('woff2'); font-weight: 400 700; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Hisaab Sans'; src: url('font.woff2?v=52') format('woff2'); font-weight: 400 700; font-style: normal; font-display: swap; }
 :root {
   --bg: #f4f5f7;
   --card: #ffffff;
@@ -1255,3 +1255,10 @@ a.btn { color: var(--text); text-decoration: none; } a.btn.primary { color: var(
 .dayh { padding: 14px 2px 2px; }
 .ef-sum { flex-wrap: nowrap; font-size: 14px; } .ef-sum .grow { min-width: 0; line-height: 1.5; } .ef-sum b { white-space: nowrap; } .ef-sum .link { margin-left: 0; } .ef-sum .icon-btn { width: 44px; height: 44px; font-size: 20px; flex: none; }
 .ef-month > span:first-child:empty { display: none; }
+
+/* v52 */
+#sheetWrap.mid { display: flex; align-items: center; justify-content: center; padding: 24px; }
+#sheetWrap.mid #sheet { position: relative; inset: auto; width: 100%; max-width: 340px; margin: 0; padding: 22px 20px 20px; border-radius: 20px; text-align: center; transform: none; animation: none; }
+#sheetWrap.mid #sheet::before { display: none; } #sheet .midstay { min-height: 44px; margin-top: 8px; } #sheet .midh { display: block; font-size: 19px; margin: 0 0 6px; text-align: center; }
+.starbal { width: 100%; text-align: left; padding: 12px 14px; border-radius: 14px; background: var(--surface); }
+.starbal .stars { font-size: 30px; line-height: 1.2; letter-spacing: 4px; color: var(--text); } .starbal .how { color: var(--accent); font-weight: 600; }
