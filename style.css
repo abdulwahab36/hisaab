@@ -340,9 +340,6 @@ body.onboarding .nav, body.onboarding #moreBtn { display: none; }
    Rules: green = owed to me / money in, orange = I owe / money out,
    teal = actions. Everything else neutral. Separate with space, not lines.
    ===================================================================== */
-@font-face { font-family: 'Inter'; font-weight: 400; font-display: swap; src: url('fonts/inter-latin-400-normal.woff2') format('woff2'); }
-@font-face { font-family: 'Inter'; font-weight: 600; font-display: swap; src: url('fonts/inter-latin-600-normal.woff2') format('woff2'); }
-@font-face { font-family: 'Inter'; font-weight: 700; font-display: swap; src: url('fonts/inter-latin-700-normal.woff2') format('woff2'); }
 
 :root {
   --bg: #ffffff; --surface: #f2f4f6; --card: #ffffff; --line: #e8eaed;
@@ -1130,3 +1127,21 @@ body.addmode .updbar { bottom: calc(12px + env(safe-area-inset-bottom, 0px)); }
 .kp.side { justify-content: center; align-items: center; }
 .iv-run text { stroke: none; }
 @media (max-height: 700px) { .addv .abig { min-height: 60px; padding-top: 4px; } }
+
+/* v43 */
+.homebar { grid-template-columns: 44px 1fr auto; }
+.hb-r { display: inline-flex; }
+.hb-r .hb-btn { min-width: 40px; }
+.hb-btn.eye.off { color: var(--muted); }
+.hb-btn.eye svg { fill: none; stroke: currentColor; }
+.ico.av.pav { overflow: hidden; color: var(--text); background: color-mix(in srgb, var(--pc) 28%, var(--card)); }
+.pav img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.sum-foot.topl { justify-content: space-between; }
+.privbox { text-align: center; padding: 48px 20px; }
+.privbox svg { width: 36px; height: 36px; fill: none; stroke: var(--muted); stroke-width: 1.8; margin-bottom: 12px; }
+.privbox p { margin: 6px 0 18px; }
+.cashcard { padding: 14px; }
+.cashcard .row { margin-top: 10px; }
+.pphoto { display: flex; align-items: center; gap: 12px; }
+.ptot { margin-bottom: 12px; }
+.pline .pav { flex: none; }
