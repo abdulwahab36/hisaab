@@ -533,8 +533,8 @@ let ui = { pendingSeg: 'rec', recFilter: 'open', recPerson: '', sel: new Set(), 
 // Bottom bar = top-level tabs (path resets). Everything else (tiles, alerts, links,
 // More) opens on top of the current screen, so Back returns step by step.
 let navDepth = 0; // history entries we pushed
-let reuseHist = false, ignorePop = false;
-function pushHist() { if (reuseHist) { reuseHist = false; return; } history.pushState({ h: 1 }, ''); navDepth++; }
+let reuseHist = false, ignorePop = false, hpos = (history.state && history.state.i) || 0;
+function pushHist() { if (reuseHist) { reuseHist = false; return; } history.pushState({ h: 1, i: ++hpos }, ''); navDepth++; }
 function dropHist() { ignorePop = true; history.back(); }
 function setTab(t) {
   if (t === 'add' && cur.v !== 'add') resetForm();
@@ -574,7 +574,8 @@ function back() {
   if (stack.length) stepBack();
   else if (cur.v !== 'home') setTab('home');
 }
-window.addEventListener('popstate', () => {
+window.addEventListener('popstate', ev => {
+  hpos = (ev.state && ev.state.i) || 0;
   navDepth = Math.max(0, navDepth - 1);
   if (ignorePop) { ignorePop = false; return; }
   if (menuOpen) { closeMenu('pop'); return; }
@@ -582,7 +583,17 @@ window.addEventListener('popstate', () => {
   if (!$('#lock').hidden) { pushHist(); return; }
   if (stack.length) stepBack();
   else if (cur.v !== 'home' && S.settings.onboarded) { tab = 'home'; cur = { v: 'home', p: null }; render(); window.scrollTo(0, 0); }
+  else if (S.settings.onboarded && isInstalled()) askQuit();
 });
+// Installed app only: Back on Home asks before closing. One spare step is kept in the history for it.
+function isInstalled() { return !!(window.matchMedia && matchMedia('(display-mode: standalone)').matches); }
+document.addEventListener('click', ev => { if (!hpos && isInstalled() && !(ev.target.closest && ev.target.closest('[data-act="quitYes"]'))) history.pushState({ h: 1, i: ++hpos }, ''); }, true);
+function askQuit() {
+  if (hpos) { ignorePop = true; history.go(-hpos); }
+  const none = !live().some(e => e.date === today() && e.type !== 'expected');
+  openSheet(`${sheetHead('Close Hisaab?')}<p class="muted" style="margin:-4px 0 16px">${none ? 'You have not added anything today.' : 'Everything you added is saved.'}</p>
+    <div class="btn-row"><button class="btn" data-act="quitYes">Close</button>${none ? '<button class="btn primary" data-act="quitAdd">Add expense</button>' : '<button class="btn primary" data-act="closeSheet">Stay</button>'}</div>`);
+}
 
 const TITLES = {
   welcome: 'Hisaab',
@@ -802,7 +813,8 @@ VIEWS.home = () => {
       <span class="big">${money(sp.total)}</span>
       <span class="sub">${sp.total ? (cmp || 'Your own money. Loans and money you will get back are not counted.') : 'Nothing spent in this period'}</span>
     </button>
-    ${areas.length ? `<div class="kvs">
+    ${priv() && ['month', 'cycle'].includes(P.k) && homeArea() ? '<button class="setbud" data-act="homeBud"><span>Set a home budget<small>Then this shows what is left, not only what is spent</small></span><span aria-hidden="true">›</span></button>' : ''}
+    ${areas.length && !priv() ? `<div class="kvs">
       ${areas.map(([id, v]) => `<button class="kv" data-act="goEntries" data-filter="spent" data-book="${id}"><span>${esc(id === '_unrec' ? 'Not recorded' : bookName(id))}</span><b>${money(v)}</b></button>`).join('')}
     </div>` : ''}
     ${budBar}
@@ -876,7 +888,7 @@ function peopleList() {
   const openZ = q || ui.peopleSettled || (!inP.length && !outP.length && !un.length);
   if (!S.people.length && !un.length) return '<div class="empty">No people yet. Add family, a friend or your office, then record what you give or receive on their page.</div><button class="btn primary block" data-act="editPerson">+ Add person</button>';
   return `${q ? '' : `<div class="bhead"><div><div class="lbl">To get back</div><div class="big">${tot ? money(tot) : 'Nothing'}</div>${owe ? `<div class="sub">You owe ${money(owe)}</div>` : ''}</div></div>`}
-  ${S.people.length > 7 || q ? `<input class="inp" style="width:100%;margin-bottom:6px" placeholder="Search people" value="${esc(ui.peopleQ)}" data-ui="peopleQ">` : ''}
+  ${S.people.length > 10 || q ? `<input class="inp" style="width:100%;margin-bottom:6px" placeholder="Search people" value="${esc(ui.peopleQ)}" data-ui="peopleQ">` : ''}
   ${pf === 'owed' && !q && ageBarsHtml() ? `<div class="card owe-age"><div class="iv-h" style="margin:0 0 8px">How old <span>follow up the oldest first</span></div>${ageBarsHtml()}</div>` : ''}
   ${inP.length || (un.length && !q) ? `<div class="sec-title">Owes you</div><div class="list">${inP.map(row).join('')}${un.length && !q ? `<button class="list-item" data-act="openUnassigned"><div class="li-main"><div class="li-title">Not linked to a person</div><div class="li-sub">${un.length} item${un.length > 1 ? 's' : ''}</div></div><div class="li-amt in">${money(unT)}</div><span class="chev">›</span></button>` : ''}</div>` : ''}
   ${outP.length ? `<div class="sec-title">You owe</div><div class="list">${outP.map(row).join('')}</div>` : ''}
@@ -1305,11 +1317,12 @@ function catTiles(f) {
   const bills = kind === 'out' && f.type === 'expense' && !f.linkExpected && !f.editingId
     ? live().filter(e => e.type === 'expected' && e.direction === 'out' && !expectedInfo(e).closed && e.date <= addDays(today(), 3) && !(f.bookId && e.bookId && e.bookId !== f.bookId) && !live().some(p => p.type === 'expense' && !p.linkExpected && billMatch(p) === e)).sort((a, b) => (a.date < b.date ? -1 : 1)).slice(0, 2) : [];
   if (bills.length > 1) bills.splice(1);
-  const all = ui.allCats, slots = 7 - bills.length;
+  const all = ui.allCats, slots = 7;
   let shown = all ? cats : cats.slice(0, slots);
   if (!all && f.categoryId && !shown.some(c => c.id === f.categoryId)) { const s = cats.find(c => c.id === f.categoryId); if (s) shown = [...shown.slice(0, slots - 1), s]; }
   const tile = c => `<button type="button" class="ctile ${f.categoryId === c.id ? 'on' : ''}" data-act="pickCat" data-id="${c.id}" style="--cc:${c.color || 'var(--muted)'}">${svgIcon(catIconOf(c))}<span>${esc(c.name)}</span></button>`;
-  return `<div class="ctiles">${all ? '' : bills.map(e => `<button type="button" class="ctile bill" data-act="useBill" data-id="${e.id}">${svgIcon(catIcon(e.note || cat(e.categoryId)?.name))}<span>${esc(entryTitle(e))}</span><em>due</em></button>`).join('')}${shown.map(tile).join('')}${kind === 'in' && f.type !== 'expected' && !f.linkExpected ? `<button type="button" class="ctile ${f.topup ? 'on' : ''}" data-act="pickTopup">${svgIcon('plus')}<span>Top-up</span></button>` : ''}${all
+  const due = bills.map(e => `<button type="button" class="dueline" data-act="useBill" data-id="${e.id}">${svgIcon('cal')}<span class="grow">Paying <b>${esc(entryTitle(e))}</b>? <small>${e.date < today() ? 'overdue' : 'due ' + fmtShort(e.date)}</small></span><b class="go">Yes</b></button>`).join('');
+  return `${due}<div class="ctiles">${shown.map(tile).join('')}${kind === 'in' && f.type !== 'expected' && !f.linkExpected ? `<button type="button" class="ctile ${f.topup ? 'on' : ''}" data-act="pickTopup">${svgIcon('plus')}<span>Top-up</span></button>` : ''}${all
     ? `<button type="button" class="ctile ghost" data-act="editSimple" data-kind="${kind === 'in' ? 'catin' : 'catout'}" data-fromform="1">${svgIcon('plus')}<span>New</span></button><button type="button" class="ctile ghost" data-act="allCats">${svgIcon('back')}<span>Less</span></button>`
     : cats.length > shown.length ? `<button type="button" class="ctile ghost" data-act="allCats">${svgIcon('grid')}<span>More</span></button>` : ''}</div>`;
 }
@@ -1742,7 +1755,7 @@ function openMenu() {
   const here = v => (cur.v === v ? ' on' : '');
   const it = (v, icon, label, meta, act) => `<button class="dr-item${here(v)}" ${act || `data-act="go" data-v="${v}"`}>${svgIcon(icon)}<span class="dr-l">${label}</span>${meta !== '' && meta != null ? `<span class="dr-m">${meta}</span>` : ''}</button>`;
   $('#menuPanel').innerHTML = `<div class="dr-head">
-      <div class="dr-brand"><img src="icon.svg?v=46" alt="" width="36" height="36"><div><b>Hisaab</b><span>Your money and people</span></div></div>
+      <div class="dr-brand"><img src="icon.svg?v=47" alt="" width="36" height="36"><div><b>Hisaab</b><span>Your money and people</span></div></div>
       <button class="dr-acct ${bad || off ? 'warn' : ''}" data-act="go" data-v="backup"><span class="ico av">${svgIcon('cloud')}</span><span class="dr-acct-t">${status}</span>${bad || off ? '<span class="dr-dot"></span>' : ''}</button>
     </div>
     <nav class="dr-nav" aria-label="Menu">
@@ -1765,7 +1778,7 @@ function openMenu() {
       ${it('help', 'help', 'How to use', '')}
       ${it('update', 'swap', 'Check for update', APP_BUILD.replace('hisaab-', ''), 'data-act="checkUpdateNow"')}
     </nav>
-    <p class="dr-foot">Data stays on this phone${DB.ok ? '' : ' (limited storage)'} · v46</p>`;
+    <p class="dr-foot">Data stays on this phone${DB.ok ? '' : ' (limited storage)'} · v47</p>`;
   $('#menu').hidden = false; menuOpen = true; pushHist();
   requestAnimationFrame(() => $('#menu').classList.add('open'));
 }
@@ -3359,7 +3372,7 @@ function areaClaimHint(bid) {
 // ---------------- App updates ----------------
 // An installed app on Android resumes from memory instead of reloading, so it can keep showing an old version.
 // On start and whenever it comes back to the screen, compare with the version on the server and offer a one-tap update.
-const APP_BUILD = 'hisaab-v46';
+const APP_BUILD = 'hisaab-v47';
 let updShown = false, updLast = 0;
 async function checkForUpdate() {
   if (!location.protocol.startsWith('http') || updShown || Date.now() - updLast < 60000) return;
@@ -3955,14 +3968,14 @@ const ACT = {
   },
   perPick: () => {
     const t = today(), cy = t.slice(0, 7), P = curPeriod(), per = periodOf(P);
-    const opts = [...(cycles().length ? [['c0', 'This salary'], ...(cycles().length > 1 ? [['c1', 'Last salary']] : [])] : []), ['w0', 'This week'], ['w1', 'Last week'], ['m0', 'This month'], ['m1', 'Last month']];
+    const cy2 = cycles(), opts = [...(cy2.length ? [['c0', 'This salary']] : []), ...(cy2.length > 1 ? [['c1', 'Last salary']] : []), ['w0', 'This week'], ['m0', 'This month'], ...(cy2.length ? [] : [['m1', 'Last month']])];
+    const known = opts.some(([, l]) => l === per.label);
     openSheet(`${sheetHead('Show spending for')}
-      <div class="optlist">${opts.map(([k, l]) => `<button class="opt ${per.label === l ? 'on' : ''}" data-act="perSet" data-v="${k}">${l}</button>`).join('')}</div>
-      <div class="sec-title">A past month</div>
-      <div class="row"><input class="inp grow" type="month" id="perMonth" max="${cy}" value="${P.k === 'month' ? P.ym : cy}"><button class="btn" data-act="perMonthGo">Show</button></div>
-      <div class="sec-title">Custom dates</div>
-      <div class="two"><div class="field"><label>From</label><input type="date" id="perFrom" value="${P.k === 'custom' ? P.from : cy + '-01'}"></div><div class="field"><label>To</label><input type="date" id="perTo" value="${P.k === 'custom' ? P.to : t}"></div></div>
-      <button class="btn block" data-act="perCustom">Show these dates</button>`);
+      <div class="opt2">${opts.map(([k, l]) => `<button class="opt ${per.label === l ? 'on' : ''}" data-act="perSet" data-v="${k}">${l}</button>`).join('')}</div>
+      <details class="pmore" ${known ? '' : 'open'}><summary>Other dates</summary>
+      <div class="field"><label for="perMonth">A month</label><div class="row"><input class="inp grow" type="month" id="perMonth" max="${cy}" value="${P.k === 'month' ? P.ym : cy}"><button class="btn" data-act="perMonthGo">Show</button></div></div>
+      <div class="two"><div class="field"><label for="perFrom">From</label><input type="date" id="perFrom" value="${P.k === 'custom' ? P.from : cy + '-01'}"></div><div class="field"><label for="perTo">To</label><input type="date" id="perTo" value="${P.k === 'custom' ? P.to : t}"></div></div>
+      <button class="btn block" data-act="perCustom">Show these dates</button></details>`);
   },
   perSet: el => {
     const t = today(), v = el.dataset.v;
@@ -4607,7 +4620,7 @@ function privPanel() {
 }
 // Says plainly that amounts are hidden, not deleted
 function privNote() {
-  return `<div class="privnote">${svgIcon('eyeoff')}<span class="grow"><b>Balances are hidden</b><br>Nothing is deleted.</span><button class="btn sm primary" data-act="privEye">Show</button></div>`;
+  return `<button class="privnote" data-act="privEye">${svgIcon('eyeoff')}<span class="grow">Balances are hidden</span><b>Show</b></button>`;
 }
 function withReveal(fn) {
   if (!priv()) { fn(); return; }
@@ -4621,6 +4634,7 @@ function homeBudget(per) {
   const lim = S.budgets.book[b.id], spent = ownSpending(per.from, per.to).byBook[b.id] || 0;
   return { b, lim, spent, left: r2(lim - spent) };
 }
+function homeArea() { return S.books.find(x => /\b(home|house|household|ghar)\b/i.test(x.name)); }
 function homeBudgetCard(h) {
   return `<div class="summary"><button class="sum-main" data-act="goEntries" data-filter="spent" data-book="${h.b.id}">
     <span class="lbl">${esc(h.b.name)} budget</span><span class="big">${money(Math.abs(h.left))}</span>
@@ -4642,8 +4656,9 @@ function WA_SVG() { return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d=
 function privPeople() {
   const q = ui.peopleQ.trim().toLowerCase();
   const l = S.people.filter(p => !q || p.name.toLowerCase().includes(q)).sort((a, b) => a.name.localeCompare(b.name));
-  return `${privNote()}<div class="row" style="margin-bottom:10px"><input class="inp grow" placeholder="Search people" value="${esc(ui.peopleQ)}" data-ui="peopleQ"><button class="btn primary" data-act="editPerson">+ Person</button></div>
-  <div class="list">${l.map(p => `<button class="list-item" data-act="go" data-v="person" data-p="${p.id}">${personAvatar(p)}<div class="li-main"><div class="li-title">${esc(p.name)}</div><div class="li-sub">${esc(p.role || (PERSON_KINDS[p.kind] || '').replace(/ \(.*/, ''))}</div></div><span class="chev" aria-hidden="true">›</span></button>`).join('') || `<div class="empty">${q ? 'No match.' : 'No people yet. Tap + Person.'}</div>`}</div>`;
+  return `${privNote()}${S.people.length > 10 || q ? `<input class="inp" style="width:100%;margin-bottom:6px" placeholder="Search people" value="${esc(ui.peopleQ)}" data-ui="peopleQ">` : ''}
+  <div class="list">${l.map(p => `<button class="list-item" data-act="go" data-v="person" data-p="${p.id}">${personAvatar(p)}<div class="li-main"><div class="li-title">${esc(p.name)}</div><div class="li-sub">${esc(p.role || kindShort(p.kind))}</div></div><span class="chev" aria-hidden="true">›</span></button>`).join('') || `<div class="empty">${q ? 'No match.' : 'No people yet.'}</div>`}</div>
+  <button class="btn block mt" data-act="editPerson">+ Add person</button>`;
 }
 async function loadPhotos() { for (const p of S.people) if (p.photo) { try { await loadImg(p.photo); } catch (e) { /* ignore */ } } }
 function squarePhoto(file, size = 200) {
@@ -5101,12 +5116,12 @@ async function init() {
   loadToken();
   resetForm();
   drawKeypad();
-  history.replaceState({ h: 0 }, '');
+  history.replaceState({ h: 0, i: hpos }, '');
   const qs = new URLSearchParams(location.search);
   let shared = (qs.get('text') || qs.get('title')) ? [qs.get('title'), qs.get('text'), qs.get('url')].filter(Boolean).join(' ') : '';
-  if (qs.get('shared')) { try { const c = await caches.open('hisaab-share'), r = await c.match('./msg'); if (r) shared = await r.text(); await c.delete('./msg'); } catch (e) { /* ignore */ } history.replaceState({ h: 0 }, '', location.pathname); }
+  if (qs.get('shared')) { try { const c = await caches.open('hisaab-share'), r = await c.match('./msg'); if (r) shared = await r.text(); await c.delete('./msg'); } catch (e) { /* ignore */ } history.replaceState({ h: 0, i: hpos }, '', location.pathname); }
   await loadPhotos();
-  if (shared) history.replaceState({ h: 0 }, '', location.pathname);
+  if (shared) history.replaceState({ h: 0, i: hpos }, '', location.pathname);
   if (!qs.get('go') && !ar && !shared) restoreNav();
   render();
   let skip = false;
@@ -5116,7 +5131,7 @@ async function init() {
     skip = !!ar && t > 0 && Date.now() - t < 3 * 60 * 1000;
   } catch (e) { /* ignore */ }
   const goParam = new URLSearchParams(location.search).get('go');
-  if (goParam && S.settings.onboarded && ['add', 'bills', 'people'].includes(goParam)) { history.replaceState({ h: 0 }, '', location.pathname); setTab(goParam); }
+  if (goParam && S.settings.onboarded && ['add', 'bills', 'people'].includes(goParam)) { history.replaceState({ h: 0, i: hpos }, '', location.pathname); setTab(goParam); }
   if (shared && S.settings.onboarded) openFromSms(shared);
   if (S.settings.pinHash && !skip) showLock();
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
@@ -5265,4 +5280,10 @@ Object.assign(ACT, {
   peopleSettled: () => { ui.peopleSettled = !ui.peopleSettled; render(); },
   personMenu: el => { const pid = el.dataset.p, p = person(pid), pv = personalOwed(pid), cl = claimSplit(pid).claims, o = (act, icon, l, x = `data-p="${pid}"`) => `<button class="opt" data-act="${act}" ${x}>${svgIcon(icon)} ${l}</button>`;
     openSheet(`${sheetHead(esc(p.name))}<div class="optlist moreopts">${o('editPerson', 'pencil', 'Edit person', `data-id="${pid}"`)}${pv > 0 && p.phone ? o('remindWA', 'phone', 'Remind on WhatsApp') : ''}${cl ? o('claimShare', 'brief', 'Claim list') : ''}${personLines(pid).length ? o('sharePerson', 'list', 'Share statement') : ''}</div>`); },
+});
+
+Object.assign(ACT, {
+  homeBud: () => { const b = homeArea(); if (b) openBudgetSheet('book', b.id); },
+  quitAdd: () => { closeSheet(); setTab('add'); },
+  quitYes: () => { closeSheet(); try { window.close(); } catch (e) { /* not allowed on every phone */ } setTimeout(() => { if (!document.hidden) toast('Press Back once more to close'); }, 350); }
 });
